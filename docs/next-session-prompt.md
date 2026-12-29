@@ -21,7 +21,7 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/optimistic-
 - I stream as LilSpatty on Twitch and Kick through Restream, with OBS Studio. Scenes: Just Me, Display (my markets and screen-share scene), Gaming, BRB, Offline. Blue Yeti mic. Two monitors: the right one is on stream, the left one is private.
 - I'm not a programmer. Setup and daily use have to be simple, and explanations have to be in plain English.
 - Windows 11 with Smart App Control on. It blocks downloaded `.bat` files until the ZIP is unblocked, and may object to unsigned DLLs. Don't tell me to turn it off.
-- No NVIDIA GPU. Speech-to-text runs on the CPU, alongside Dota 2 and OBS.
+- My graphics card is AMD, not NVIDIA. Speech-to-text currently runs on the CPU (faster-whisper only uses NVIDIA cards), alongside Dota 2 and OBS. If CPU load becomes a problem, check whether a speech engine that runs on AMD cards on Windows (for example whisper.cpp with Vulkan, or a DirectML build) is a dependable option, bearing in mind the card is also busy with Dota and possibly OBS's encoder. Ask me which AMD model I have and which encoder OBS uses.
 - I play Dota 2 with two friends on Discord. I wear headphones. Our soundboard is a Discord bot that joins the call.
 - The Producer folder must live outside OneDrive. I update by downloading the branch ZIP, unblocking it, and copying it over the folder.
 - I have an Anthropic API key saved in `.env` through the control panel.
@@ -82,7 +82,7 @@ Suggested order, earliest first. Reorder if you see a better dependency order, a
 - Features that need no transcription, so they're cheap: who's-talking indicators on the overlay, a talk-time meter, a soundboard counter.
 - Features that need transcription: trackers that count all three of us, per-person trackers, a leaderboard widget ("blame leaderboard"), quote of the night (I approve it in the panel before it shows), squad bets settled when a game ends.
 - Commands stay on my Yeti and talk key. Nothing said in Discord by anyone, including me, is a command.
-- CPU is the main risk: three voices, no GPU, Dota and OBS running. Measure it, offer a lighter speech model, and make the transcribed features easy to switch off while the cheap ones keep working.
+- Processing load is the main risk: three voices, no NVIDIA card, Dota and OBS running. Measure it, offer a lighter speech model, and make the transcribed features easy to switch off while the cheap ones keep working.
 - My friends' speech would be transcribed and sent as text to Claude while a tracker is on. Make the bot's presence obvious, and remind me in the guide to get their agreement.
 
 **F. Dota 2**
