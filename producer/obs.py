@@ -1,0 +1,286 @@
+"""Talks to OBS through its built-in WebSocket server (protocol version 5).
+
+Keeps a small picture of OBS (scenes, sources in the current scene, audio
+inputs, recording and streaming state) and reconnects by itself if OBS is
+closed and reopened.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import itertools
+import json
+from typing import Any, Awaitable, Callable
+
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed
+
+# General | Scenes | Inputs | Outputs | SceneItems
+EVENT_SUBSCRIPTIONS = 1 | 4 | 8 | 64 | 128
+AUTH_FAILED_CLOSE_CODE = 4009
+AUDIO_KIND_HINTS = ("wasapi", "coreaudio", "pulse", "alsa", "audio")
+RETRY_SECONDS = 3
+REQUEST_TIMEOUT = 5
+
+MSG_NOT_FOUND = (
+    "Can't find OBS. Open OBS and switch on Tools → WebSocket Server Settings → "
+    "Enable WebSocket server."
+)
+MSG_NEEDS_PASSWORD = "OBS needs its WebSocket password. Enter it below."
+MSG_WRONG_PASSWORD = "OBS did not accept that password. Check it and enter it again."
+
+
+class ObsError(Exception):
+    """OBS could not do what was asked. The message is shown to the user."""
+
+
+def auth_string(password: str, salt: str, challenge: str) -> str:
+    secret = base64.b64encode(hashlib.sha256((password + salt).encode()).digest()).decode()
+    return base64.b64encode(hashlib.sha256((secret + challenge).encode()).digest()).decode()
+
+
+class ObsClient:
+    def __init__(
+        self,
+        password: str = "",
+        host: str = "127.0.0.1",
+        port: int = 4455,
+        on_change: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
+        self.password = password
+        self.url = f"ws://{host}:{port}"
+        self.on_change = on_change
+        self.connected = False
+        self.error: str | None = MSG_NOT_FOUND
+        self.needs_password = False
+        self.scenes: list[str] = []
+        self.current_scene: str | None = None
+        self.sources: list[dict[str, Any]] = []
+        self.audio: list[dict[str, Any]] = []
+        self.recording = False
+        self.streaming = False
+        self._ws = None
+        self._ids = itertools.count(1)
+        self._waiting: dict[str, asyncio.Future] = {}
+        self._refresh_task: asyncio.Task | None = None
+        self._retry_now = asyncio.Event()
+
+    # ---- what the control panel sees ---------------------------------------
+
+    def view(self) -> dict[str, Any]:
+        return {
+            "connected": self.connected,
+            "error": self.error,
+            "needs_password": self.needs_password,
+            "scenes": self.scenes,
+            "current_scene": self.current_scene,
+            "sources": self.sources,
+            "audio": self.audio,
+            "recording": self.recording,
+            "streaming": self.streaming,
+        }
+
+    def set_password(self, password: str) -> None:
+        self.password = password
+        self._retry_now.set()
+
+    # ---- connection ---------------------------------------------------------
+
+    async def run(self) -> None:
+        """Stay connected to OBS for as long as Producer runs."""
+        while True:
+            try:
+                await self._session()
+            except asyncio.CancelledError:
+                raise
+            except ConnectionClosed as closed:
+                code = closed.rcvd.code if closed.rcvd else None
+                if code == AUTH_FAILED_CLOSE_CODE:
+                    self.needs_password = True
+                    self.error = MSG_WRONG_PASSWORD if self.password else MSG_NEEDS_PASSWORD
+                else:
+                    self.error = MSG_NOT_FOUND
+            except _NeedsPassword:
+                self.needs_password = True
+                self.error = MSG_NEEDS_PASSWORD
+            except Exception:
+                self.error = MSG_NOT_FOUND
+            await self._set_disconnected()
+            self._retry_now.clear()
+            try:
+                await asyncio.wait_for(self._retry_now.wait(), RETRY_SECONDS)
+            except asyncio.TimeoutError:
+                pass
+
+    async def _set_disconnected(self) -> None:
+        was_connected = self.connected
+        self.connected = False
+        self._ws = None
+        for future in self._waiting.values():
+            if not future.done():
+                future.set_exception(ObsError("OBS disconnected."))
+        self._waiting.clear()
+        if was_connected or self.error:
+            await self._changed()
+
+    async def _session(self) -> None:
+        async with connect(
+            self.url,
+            subprotocols=["obswebsocket.json"],
+            open_timeout=3,
+            max_size=8 * 1024 * 1024,
+            proxy=None,
+        ) as ws:
+            hello = json.loads(await asyncio.wait_for(ws.recv(), 5))["d"]
+            identify: dict[str, Any] = {"rpcVersion": 1, "eventSubscriptions": EVENT_SUBSCRIPTIONS}
+            auth = hello.get("authentication")
+            if auth:
+                if not self.password:
+                    raise _NeedsPassword()
+                identify["authentication"] = auth_string(
+                    self.password, auth["salt"], auth["challenge"]
+                )
+            await ws.send(json.dumps({"op": 1, "d": identify}))
+            identified = json.loads(await asyncio.wait_for(ws.recv(), 5))
+            if identified.get("op") != 2:
+                raise ObsError("Unexpected reply from OBS.")
+
+            self._ws = ws
+            self.connected = True
+            self.needs_password = False
+            self.error = None
+            reader = asyncio.create_task(self._read(ws))
+            try:
+                await self.refresh()
+                await reader
+            finally:
+                reader.cancel()
+
+    async def _read(self, ws) -> None:
+        async for raw in ws:
+            message = json.loads(raw)
+            op, data = message.get("op"), message.get("d", {})
+            if op == 7:
+                future = self._waiting.pop(data.get("requestId"), None)
+                if future and not future.done():
+                    future.set_result(data)
+            elif op == 5:
+                self._schedule_refresh()
+
+    def _schedule_refresh(self) -> None:
+        """OBS changed something. Wait a moment for related events, then re-read."""
+        if self._refresh_task and not self._refresh_task.done():
+            return
+
+        async def later() -> None:
+            await asyncio.sleep(0.15)
+            try:
+                await self.refresh()
+            except (ObsError, ConnectionClosed):
+                pass
+
+        self._refresh_task = asyncio.create_task(later())
+
+    async def _changed(self) -> None:
+        if self.on_change:
+            await self.on_change()
+
+    # ---- requests -----------------------------------------------------------
+
+    async def request(self, request_type: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
+        ws = self._ws
+        if not self.connected or ws is None:
+            raise ObsError("OBS is not connected.")
+        request_id = str(next(self._ids))
+        future: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._waiting[request_id] = future
+        payload = {"requestType": request_type, "requestId": request_id}
+        if data:
+            payload["requestData"] = data
+        try:
+            await ws.send(json.dumps({"op": 6, "d": payload}))
+            reply = await asyncio.wait_for(future, REQUEST_TIMEOUT)
+        except asyncio.TimeoutError:
+            raise ObsError("OBS did not answer in time.") from None
+        except ConnectionClosed:
+            raise ObsError("OBS disconnected.") from None
+        finally:
+            self._waiting.pop(request_id, None)
+        status = reply.get("requestStatus", {})
+        if not status.get("result"):
+            raise ObsError(status.get("comment") or f"OBS refused ({request_type}).")
+        return reply.get("responseData") or {}
+
+    async def refresh(self) -> None:
+        """Re-read everything the control panel shows."""
+        scene_list = await self.request("GetSceneList")
+        # OBS lists scenes bottom-first; flip to match the order shown in OBS.
+        self.scenes = [s.get("sceneName") for s in reversed(scene_list.get("scenes", []))]
+        self.current_scene = scene_list.get("currentProgramSceneName")
+
+        self.sources = []
+        if self.current_scene:
+            items = await self.request("GetSceneItemList", {"sceneName": self.current_scene})
+            self.sources = [
+                {
+                    "id": item.get("sceneItemId"),
+                    "name": item.get("sourceName"),
+                    "visible": bool(item.get("sceneItemEnabled")),
+                }
+                for item in reversed(items.get("sceneItems", []))
+            ]
+
+        names: list[str] = []
+        special = await self.request("GetSpecialInputs")
+        names += [name for name in special.values() if name]
+        inputs = await self.request("GetInputList")
+        for item in inputs.get("inputs", []):
+            kind = str(item.get("inputKind", "")).lower()
+            if any(hint in kind for hint in AUDIO_KIND_HINTS):
+                names.append(item.get("inputName"))
+        audio = []
+        for name in dict.fromkeys(names):
+            try:
+                muted = (await self.request("GetInputMute", {"inputName": name})).get("inputMuted")
+            except ObsError:
+                continue
+            audio.append({"name": name, "muted": bool(muted)})
+        self.audio = audio
+
+        self.recording = bool((await self.request("GetRecordStatus")).get("outputActive"))
+        self.streaming = bool((await self.request("GetStreamStatus")).get("outputActive"))
+        await self._changed()
+
+    # ---- actions ------------------------------------------------------------
+
+    async def set_scene(self, scene: str) -> None:
+        await self.request("SetCurrentProgramScene", {"sceneName": scene})
+        self.current_scene = scene
+        await self.refresh()
+
+    async def set_source_visible(self, source_id: int, visible: bool) -> None:
+        await self.request(
+            "SetSceneItemEnabled",
+            {"sceneName": self.current_scene, "sceneItemId": source_id, "sceneItemEnabled": visible},
+        )
+        await self.refresh()
+
+    async def set_muted(self, name: str, muted: bool) -> None:
+        await self.request("SetInputMute", {"inputName": name, "inputMuted": muted})
+        await self.refresh()
+
+    async def set_recording(self, active: bool) -> None:
+        await self.request("StartRecord" if active else "StopRecord")
+        self.recording = active
+        await self._changed()
+
+    async def set_streaming(self, active: bool) -> None:
+        await self.request("StartStream" if active else "StopStream")
+        self.streaming = active
+        await self._changed()
+
+
+class _NeedsPassword(Exception):
+    pass

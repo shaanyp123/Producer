@@ -15,6 +15,37 @@
 
 <p id="error" class="error" role="alert" hidden></p>
 
+<section id="confirm" class="confirm" role="alertdialog" aria-labelledby="confirm-label" hidden>
+  <strong id="confirm-label"></strong>
+  <span class="hint">Nothing happens until you click.</span>
+  <button id="confirm-yes" class="btn danger-solid" type="button">Confirm</button>
+  <button id="confirm-no" class="btn" type="button">Cancel</button>
+</section>
+
+<section>
+  <h2>OBS <span id="obs-status" class="status off">Not connected</span></h2>
+  <p id="obs-error" class="hint" hidden></p>
+  <form id="obs-password-form" hidden>
+    <label>OBS WebSocket password
+      <input id="obs-password" type="password" autocomplete="off" maxlength="200" required>
+    </label>
+    <button class="btn primary">Save password</button>
+  </form>
+  <div id="obs-controls" hidden>
+    <h3>Scenes</h3>
+    <div id="obs-scenes" class="row"></div>
+    <h3>Sources in this scene</h3>
+    <div id="obs-sources" class="row"></div>
+    <h3>Audio</h3>
+    <div id="obs-audio" class="row"></div>
+    <h3>Output</h3>
+    <div class="row">
+      <button id="obs-record" class="btn" type="button"></button>
+      <button id="obs-stream" class="btn" type="button"></button>
+    </div>
+  </div>
+</section>
+
 <section>
   <h2>On the overlay</h2>
   <div id="widgets"></div>

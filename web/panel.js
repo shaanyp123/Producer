@@ -22,20 +22,8 @@
     $("error").hidden = !text;
   }
 
-  async function send(action) {
-    try {
-      const response = await fetch("/api/action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(action),
-      });
-      const result = await response.json();
-      showError(response.ok ? "" : result.error || "That did not work.");
-      return response.ok;
-    } catch (err) {
-      showError("Producer is not running. Start it again with start.bat.");
-      return false;
-    }
+  function send(action) {
+    return post("/api/action", action);
   }
 
   function button(label, className, title, onClick) {
@@ -144,7 +132,82 @@
     );
   }
 
+  function toggleRow(container, entries) {
+    container.replaceChildren(
+      ...entries.map((entry) => {
+        const node = button(entry.label, entry.className, entry.title, entry.onClick);
+        node.setAttribute("aria-pressed", String(entry.pressed));
+        return node;
+      })
+    );
+  }
+
+  let confirmId = null;
+
+  function renderObs(obs, confirm) {
+    $("obs-status").textContent = obs.connected ? "Connected" : "Not connected";
+    $("obs-status").className = "status " + (obs.connected ? "on" : "off");
+    $("obs-error").textContent = obs.error || "";
+    $("obs-error").hidden = !obs.error;
+    $("obs-password-form").hidden = !obs.needs_password;
+    $("obs-controls").hidden = !obs.connected;
+
+    toggleRow($("obs-scenes"), obs.scenes.map((scene) => ({
+      label: scene,
+      className: scene === obs.current_scene ? "active" : "",
+      title: "Switch to scene " + scene,
+      pressed: scene === obs.current_scene,
+      onClick: () => send({ type: "obs.scene", scene }),
+    })));
+    toggleRow($("obs-sources"), obs.sources.map((source) => ({
+      label: source.name,
+      className: source.visible ? "" : "off",
+      title: (source.visible ? "Hide " : "Show ") + source.name,
+      pressed: source.visible,
+      onClick: () => send({ type: "obs.source", source: source.name, visible: !source.visible }),
+    })));
+    toggleRow($("obs-audio"), obs.audio.map((input) => ({
+      label: input.name + (input.muted ? " (muted)" : ""),
+      className: input.muted ? "off" : "",
+      title: (input.muted ? "Unmute " : "Mute ") + input.name,
+      pressed: !input.muted,
+      onClick: () => send({ type: "obs.mute", input: input.name, muted: !input.muted }),
+    })));
+
+    $("obs-record").textContent = obs.recording ? "● Recording — stop" : "Start recording";
+    $("obs-record").className = "btn" + (obs.recording ? " live" : "");
+    $("obs-record").onclick = () => send({ type: "obs.record", active: !obs.recording });
+    $("obs-stream").textContent = obs.streaming ? "● LIVE — stop stream…" : "Start stream…";
+    $("obs-stream").className = "btn" + (obs.streaming ? " live" : "");
+    $("obs-stream").onclick = () => send({ type: "obs.stream", active: !obs.streaming });
+
+    const wasHidden = $("confirm").hidden;
+    confirmId = confirm ? confirm.id : null;
+    $("confirm").hidden = !confirm;
+    if (confirm) {
+      $("confirm-label").textContent = confirm.label + "?";
+      if (wasHidden) $("confirm-no").focus();
+    }
+  }
+
+  async function post(path, body) {
+    try {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      showError(response.ok ? "" : result.error || "That did not work.");
+      return response.ok;
+    } catch (err) {
+      showError("Producer is not running. Start it again with start.bat.");
+      return false;
+    }
+  }
+
   function render(state) {
+    renderObs(state.obs, state.confirm);
     slots = state.slots;
     fillSlots($("new-slot"));
     renderWidgets(state.widgets);
@@ -175,6 +238,14 @@
   }
 
   $("undo").addEventListener("click", () => send({ type: "undo" }));
+  $("confirm-yes").addEventListener("click", () => post("/api/confirm", { id: confirmId, accept: true }));
+  $("confirm-no").addEventListener("click", () => post("/api/confirm", { id: confirmId, accept: false }));
+  $("obs-password-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (await post("/api/obs-password", { password: $("obs-password").value })) {
+      $("obs-password").value = "";
+    }
+  });
 
   $("add-counter").addEventListener("submit", async (event) => {
     event.preventDefault();

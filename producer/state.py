@@ -52,7 +52,7 @@ class Store:
     def __init__(self, path: Path | None = None) -> None:
         self.path = path
         self.widgets: dict[str, dict[str, Any]] = {}
-        self._undo: list[tuple[str, dict[str, dict[str, Any]]]] = []
+        self._undo: list[dict[str, Any]] = []
         self.log: deque[dict[str, Any]] = deque(maxlen=MAX_LOG)
         self._load()
 
@@ -92,7 +92,7 @@ class Store:
             "type": "state",
             "widgets": list(self.widgets.values()),
             "log": list(self.log),
-            "undo": self._undo[-1][0] if self._undo else None,
+            "undo": self._undo[-1]["label"] if self._undo else None,
             "slots": list(SLOTS),
         }
 
@@ -105,27 +105,21 @@ class Store:
 
     # ---- actions ------------------------------------------------------------
 
-    def apply(self, action: dict[str, Any], source: str = "panel", heard: str | None = None) -> str:
-        """Carry out one action and return a plain-English line saying what happened."""
+    def apply(self, action: dict[str, Any]) -> str:
+        """Carry out one widget action and return a plain-English line saying what happened."""
         if not isinstance(action, dict):
             raise ActionError("That request was not understood.")
-        kind = action.get("type")
-        if kind == "undo":
-            did = self._undo_last()
-        else:
-            handler = self._handlers().get(kind)
-            if handler is None:
-                raise ActionError("That request was not understood.")
-            before = copy.deepcopy(self.widgets)
-            try:
-                did = handler(action)
-            except ActionError:
-                self.widgets = before
-                raise
-            self._undo.append((did, before))
-            del self._undo[:-MAX_UNDO]
+        handler = self._handlers().get(action.get("type"))
+        if handler is None:
+            raise ActionError("That request was not understood.")
+        before = copy.deepcopy(self.widgets)
+        try:
+            did = handler(action)
+        except ActionError:
+            self.widgets = before
+            raise
+        self.push_undo({"label": did, "widgets": before})
         self._save()
-        self.add_log(did, source=source, heard=heard)
         return did
 
     def _handlers(self):
@@ -137,12 +131,22 @@ class Store:
             "counter.set": self._counter_set,
         }
 
-    def _undo_last(self) -> str:
+    # ---- undo ---------------------------------------------------------------
+    # Each entry has a "label" and either "widgets" (an earlier copy of the
+    # widgets to put back) or "obs" (an OBS action that reverses the change).
+
+    def push_undo(self, entry: dict[str, Any]) -> None:
+        self._undo.append(entry)
+        del self._undo[:-MAX_UNDO]
+
+    def pop_undo(self) -> dict[str, Any]:
         if not self._undo:
             raise ActionError("Nothing to undo.")
-        did, before = self._undo.pop()
-        self.widgets = before
-        return f"Undid: {did}"
+        return self._undo.pop()
+
+    def restore(self, widgets: dict[str, dict[str, Any]]) -> None:
+        self.widgets = widgets
+        self._save()
 
     def _widget(self, action: dict[str, Any], kind: str | None = None) -> dict[str, Any]:
         widget = self.widgets.get(str(action.get("id")))

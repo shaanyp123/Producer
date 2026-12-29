@@ -6,6 +6,8 @@ refuses requests that come from other websites open in a browser.
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +15,9 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .state import ActionError, Store
+from .core import Core
+from .settings import save_env_value
+from .state import ActionError
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -21,8 +25,8 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 class Hub:
     """Keeps track of open overlay and panel pages and pushes updates to them."""
 
-    def __init__(self, store: Store) -> None:
-        self.store = store
+    def __init__(self, core: Core) -> None:
+        self.core = core
         self.overlays: set[WebSocket] = set()
         self.panels: set[WebSocket] = set()
 
@@ -34,14 +38,23 @@ class Hub:
                 sockets.discard(ws)
 
     async def broadcast(self) -> None:
-        await self._send_all(self.overlays, self.store.overlay_view())
-        await self._send_all(self.panels, self.store.panel_view())
+        await self._send_all(self.overlays, self.core.store.overlay_view())
+        await self._send_all(self.panels, self.core.panel_view())
 
 
-def create_app(store: Store, port: int) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    hub = Hub(store)
-    app.state.hub = hub
+def create_app(core: Core, port: int, env_path: Path | None = None) -> FastAPI:
+    store = core.store
+    hub = Hub(core)
+    core.broadcast = hub.broadcast
+    core.obs.on_change = hub.broadcast
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        obs_task = asyncio.create_task(core.obs.run())
+        yield
+        obs_task.cancel()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     allowed_origins = {f"http://{host}" for host in allowed_hosts}
 
@@ -73,18 +86,46 @@ def create_app(store: Store, port: int) -> FastAPI:
     async def panel():
         return FileResponse(WEB_DIR / "panel.html")
 
-    @app.post("/api/action")
-    async def action(request: Request):
+    async def read_json(request: Request) -> dict[str, Any]:
         try:
             body = await request.json()
         except Exception:
-            return JSONResponse({"error": "That request was not understood."}, status_code=400)
+            body = None
+        if not isinstance(body, dict):
+            raise ActionError("That request was not understood.")
+        return body
+
+    def refused(err: Exception) -> JSONResponse:
+        return JSONResponse({"error": str(err)}, status_code=400)
+
+    @app.post("/api/action")
+    async def action(request: Request):
         try:
-            did = store.apply(body, source="panel")
+            return {"did": await core.run(await read_json(request), source="panel")}
         except ActionError as err:
-            return JSONResponse({"error": str(err)}, status_code=400)
-        await hub.broadcast()
-        return {"did": did}
+            return refused(err)
+
+    @app.post("/api/confirm")
+    async def confirm(request: Request):
+        """Stream start/stop. Only this page-click route can approve it."""
+        try:
+            body = await read_json(request)
+            return {"did": await core.confirm(body.get("id"), bool(body.get("accept")))}
+        except ActionError as err:
+            return refused(err)
+
+    @app.post("/api/obs-password")
+    async def obs_password(request: Request):
+        try:
+            password = (await read_json(request)).get("password")
+            if not isinstance(password, str) or not password or len(password) > 200:
+                raise ActionError("Enter the password from OBS.")
+            if env_path:
+                save_env_value(env_path, "OBS_WEBSOCKET_PASSWORD", password)
+            core.obs.set_password(password)
+            return {"did": "Saved."}
+        except (ActionError, ValueError) as err:
+            return refused(err)
 
     async def serve_socket(ws: WebSocket, group: set[WebSocket], view) -> None:
         if not is_local(ws.headers):
@@ -109,7 +150,7 @@ def create_app(store: Store, port: int) -> FastAPI:
 
     @app.websocket("/ws/panel")
     async def ws_panel(ws: WebSocket):
-        await serve_socket(ws, hub.panels, store.panel_view)
+        await serve_socket(ws, hub.panels, core.panel_view)
 
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     return app

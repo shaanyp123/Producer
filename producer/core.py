@@ -1,0 +1,173 @@
+"""The one place every action goes through, whatever asked for it.
+
+The control panel uses this now; push-to-talk will use the same path later.
+Starting or stopping the stream is never done directly: it waits for a click
+on Confirm in the control panel.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import secrets
+import time
+from typing import Any, Awaitable, Callable
+
+from .obs import ObsClient, ObsError
+from .state import ActionError, Store
+
+CONFIRM_SECONDS = 30
+
+
+def _match(wanted: Any, names: list[str], what: str) -> str:
+    """Find a name in OBS ignoring upper/lower case."""
+    text = str(wanted or "").strip().lower()
+    for name in names:
+        if name.lower() == text:
+            return name
+    raise ActionError(f"OBS has no {what} called “{wanted}”.")
+
+
+class Core:
+    def __init__(self, store: Store, obs: ObsClient) -> None:
+        self.store = store
+        self.obs = obs
+        self.pending: dict[str, Any] | None = None
+        self.broadcast: Callable[[], Awaitable[None]] | None = None
+        self._expiry: asyncio.TimerHandle | None = None
+
+    # ---- views --------------------------------------------------------------
+
+    def panel_view(self) -> dict[str, Any]:
+        view = self.store.panel_view()
+        view["obs"] = self.obs.view()
+        pending = self._live_pending()
+        view["confirm"] = {"id": pending["id"], "label": pending["label"]} if pending else None
+        return view
+
+    def _live_pending(self) -> dict[str, Any] | None:
+        if self.pending and self.pending["expires"] < time.time():
+            self.pending = None
+        return self.pending
+
+    async def _notify(self) -> None:
+        if self.broadcast:
+            await self.broadcast()
+
+    # ---- running actions ----------------------------------------------------
+
+    async def run(self, action: Any, source: str = "panel", heard: str | None = None) -> str:
+        """Carry out one action, record it in the activity list, and return what happened."""
+        if not isinstance(action, dict):
+            raise ActionError("That request was not understood.")
+        kind = str(action.get("type", ""))
+        try:
+            if kind == "undo":
+                did = await self._undo()
+            elif kind.startswith("obs."):
+                did = await self._obs(action, remember=True)
+            else:
+                did = self.store.apply(action)
+        except ObsError as err:
+            raise ActionError(str(err)) from None
+        self.store.add_log(did, source=source, heard=heard)
+        await self._notify()
+        return did
+
+    async def _undo(self) -> str:
+        entry = self.store.pop_undo()
+        if "widgets" in entry:
+            self.store.restore(entry["widgets"])
+        else:
+            try:
+                await self._obs(entry["obs"], remember=False)
+            except (ActionError, ObsError):
+                self.store.push_undo(entry)
+                raise
+        return f"Undid: {entry['label']}"
+
+    async def _obs(self, action: dict[str, Any], remember: bool) -> str:
+        kind = action["type"]
+        obs = self.obs
+        if kind == "obs.stream":
+            return self._ask_to_confirm(bool(action.get("active")))
+        if not obs.connected:
+            raise ActionError("OBS is not connected.")
+
+        if kind == "obs.scene":
+            scene = _match(action.get("scene"), obs.scenes, "scene")
+            previous = obs.current_scene
+            if scene == previous:
+                raise ActionError(f"Already on {scene}.")
+            await obs.set_scene(scene)
+            did, inverse = f"Switched to scene {scene}", {"type": "obs.scene", "scene": previous}
+
+        elif kind == "obs.source":
+            name = _match(action.get("source"), [s["name"] for s in obs.sources], "source in this scene")
+            source = next(s for s in obs.sources if s["name"] == name)
+            visible = bool(action.get("visible"))
+            await obs.set_source_visible(source["id"], visible)
+            did = f"{'Showed' if visible else 'Hid'} source {name}"
+            inverse = {"type": "obs.source", "source": name, "visible": not visible}
+
+        elif kind == "obs.mute":
+            name = _match(action.get("input"), [a["name"] for a in obs.audio], "audio input")
+            muted = bool(action.get("muted"))
+            await obs.set_muted(name, muted)
+            did = f"{'Muted' if muted else 'Unmuted'} {name}"
+            inverse = {"type": "obs.mute", "input": name, "muted": not muted}
+
+        elif kind == "obs.record":
+            active = bool(action.get("active"))
+            if active == obs.recording:
+                raise ActionError("Already recording." if active else "Not recording.")
+            await obs.set_recording(active)
+            did = "Started recording" if active else "Stopped recording"
+            inverse = {"type": "obs.record", "active": not active}
+
+        else:
+            raise ActionError("That request was not understood.")
+
+        if remember:
+            self.store.push_undo({"label": did, "obs": inverse})
+        return did
+
+    # ---- stream start/stop needs a click ------------------------------------
+
+    def _ask_to_confirm(self, active: bool) -> str:
+        if not self.obs.connected:
+            raise ActionError("OBS is not connected.")
+        if active == self.obs.streaming:
+            raise ActionError("Already streaming." if active else "Not streaming.")
+        label = "Start streaming" if active else "Stop streaming"
+        self.pending = {
+            "id": secrets.token_urlsafe(8),
+            "label": label,
+            "active": active,
+            "expires": time.time() + CONFIRM_SECONDS,
+        }
+        if self._expiry:
+            self._expiry.cancel()
+        loop = asyncio.get_running_loop()
+        self._expiry = loop.call_later(
+            CONFIRM_SECONDS + 0.5, lambda: loop.create_task(self._notify())
+        )
+        return f"Waiting for you to confirm: {label}"
+
+    async def confirm(self, confirm_id: Any, accept: bool) -> str:
+        """Only the control panel calls this. Voice and chat never can."""
+        pending = self._live_pending()
+        if not pending or pending["id"] != confirm_id:
+            raise ActionError("That request has expired. Ask again.")
+        self.pending = None
+        if accept:
+            try:
+                await self.obs.set_streaming(pending["active"])
+            except ObsError as err:
+                await self._notify()
+                raise ActionError(str(err)) from None
+            did = "Started streaming" if pending["active"] else "Stopped streaming"
+        else:
+            did = f"Cancelled: {pending['label']}"
+        self.store.add_log(did, source="panel")
+        await self._notify()
+        return did

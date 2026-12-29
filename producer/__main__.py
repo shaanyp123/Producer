@@ -9,33 +9,33 @@ from pathlib import Path
 
 import uvicorn
 
+from .core import Core
+from .obs import ObsClient
 from .server import create_app
+from .settings import load_env
 from .state import Store
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def load_env(path: Path) -> None:
-    """Read KEY=value lines from .env without printing or logging any of them."""
-    if not path.exists():
-        return
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+def env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
 
 
 def main() -> None:
-    load_env(ROOT / ".env")
-    try:
-        port = int(os.environ.get("PRODUCER_PORT", "4747"))
-    except ValueError:
-        port = 4747
+    env_path = ROOT / ".env"
+    load_env(env_path)
+    port = env_int("PRODUCER_PORT", 4747)
     store = Store(ROOT / "data" / "state.json")
     store.add_log("Producer started", source="system")
-    app = create_app(store, port)
+    obs = ObsClient(
+        password=os.environ.get("OBS_WEBSOCKET_PASSWORD", ""),
+        port=env_int("OBS_WEBSOCKET_PORT", 4455),
+    )
+    app = create_app(Core(store, obs), port, env_path)
 
     base = f"http://127.0.0.1:{port}"
     print()

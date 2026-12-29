@@ -19,11 +19,11 @@ def test_counter_add_set_and_undo(tmp_path):
     store.apply({"type": "counter.add", "id": wid, "delta": 1})
     assert store.widgets[wid]["items"][0]["value"] == 2
     store.apply({"type": "counter.set", "id": wid, "value": 10})
-    store.apply({"type": "undo"})
+    store.restore(store.pop_undo()["widgets"])
     assert store.widgets[wid]["items"][0]["value"] == 2
     store.apply({"type": "widget.remove", "id": wid})
     assert not store.widgets
-    store.apply({"type": "undo"})
+    store.restore(store.pop_undo()["widgets"])
     assert store.widgets[wid]["items"][0]["value"] == 2
 
 

@@ -1,7 +1,7 @@
 # Producer
 
 An AI stream producer that runs on your Windows PC next to OBS.
-It is being built in steps. **Step 1 (this version): the overlay and a counter you change from the control panel.**
+It is being built in steps. **So far: the overlay with counters, and OBS control from the control panel.**
 
 ## What you need
 
@@ -32,11 +32,34 @@ To have it inside OBS instead: **Docks → Custom Browser Docks**, name it Produ
 4. Try **Hide**, **Remove**, the position menu, and **Undo**.
 5. Close the black window and run start.bat again. Your counters come back.
 
+## Connect it to OBS
+
+1. In OBS, open **Tools → WebSocket Server Settings**.
+2. Tick **Enable WebSocket server**. Leave the port at 4455 and leave authentication on.
+3. Click **Show Connect Info** and copy the **Server Password**. Click OK.
+4. In the Producer control panel, paste the password into the OBS box and click **Save password**. You only do this once.
+
+The OBS box turns to **Connected** and shows your scenes, the sources in the current scene, your audio inputs, and recording and stream buttons.
+
+- Click a scene to switch to it. Click a source to hide or show it. Click an audio input to mute or unmute it.
+- **Undo** reverses the last thing, including scene switches, mutes and recording.
+- **Start stream… / stop stream…** never acts by itself. A red box asks you to **Confirm** first, and it gives up after 30 seconds. Undo never touches the stream.
+
+If OBS is closed, Producer keeps running and reconnects when OBS is back.
+
+## Updating to a newer version
+
+1. Close the black Producer window.
+2. Download the new ZIP, right-click it → Properties → tick **Unblock** → OK.
+3. Unzip it and copy everything inside over your existing Producer folder, choosing **Replace**.
+   Your settings (`.env`) and saved counters (`data`) are not in the ZIP, so they are kept.
+4. Double-click **start.bat**.
+
 ## Privacy and safety
 
 - Producer only listens on your own PC (`127.0.0.1`). Nothing outside your PC can reach it.
 - The overlay only ever receives what is visible on stream. The activity list stays in the control panel.
-- Your settings and keys live in `.env`, which is never uploaded.
+- Your settings, keys and OBS password live in `.env`, which is never uploaded and never sent to the overlay.
 - Producer makes no sound.
 
 ## To stop

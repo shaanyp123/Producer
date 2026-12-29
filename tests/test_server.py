@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
 
+from producer.core import Core
+from producer.obs import ObsClient
 from producer.server import create_app
 from producer.state import Store
 
@@ -8,7 +10,8 @@ BASE = f"http://127.0.0.1:{PORT}"
 
 
 def client(tmp_path):
-    return TestClient(create_app(Store(tmp_path / "s.json"), PORT), base_url=BASE)
+    core = Core(Store(tmp_path / "s.json"), ObsClient(port=1))
+    return TestClient(create_app(core, PORT, tmp_path / ".env"), base_url=BASE)
 
 
 def test_panel_action_reaches_overlay(tmp_path):
@@ -52,3 +55,18 @@ def test_other_websites_cannot_open_live_connections(tmp_path):
         with pytest.raises(WebSocketDisconnect):
             with c.websocket_connect("/ws/panel", headers=headers) as ws:
                 ws.receive_json()
+
+
+def test_obs_password_is_saved_to_env_and_never_sent_back(tmp_path, monkeypatch):
+    monkeypatch.delenv("OBS_WEBSOCKET_PASSWORD", raising=False)
+    (tmp_path / ".env").write_text("ANTHROPIC_API_KEY=keep-me\nOBS_WEBSOCKET_PASSWORD=\n")
+    c = client(tmp_path)
+    assert c.post("/api/obs-password", json={"password": ""}).status_code == 400
+    assert c.post("/api/obs-password", json={"password": "hunter2"}).status_code == 200
+    assert (tmp_path / ".env").read_text() == "ANTHROPIC_API_KEY=keep-me\nOBS_WEBSOCKET_PASSWORD=hunter2\n"
+    with c.websocket_connect("/ws/panel", headers={"Host": f"127.0.0.1:{PORT}"}) as panel:
+        assert "hunter2" not in panel.receive_text()
+
+
+def test_confirm_route_refuses_unknown_ids(tmp_path):
+    assert client(tmp_path).post("/api/confirm", json={"id": "x", "accept": True}).status_code == 400
