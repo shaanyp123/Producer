@@ -18,7 +18,7 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/optimistic-
 
 ## About me and my setup
 
-- I stream as LilSpatty on Twitch and Kick through Restream, with OBS Studio. Scenes: Just Me, Markets, Gaming, BRB. Blue Yeti mic. Two monitors: the right one is on stream, the left one is private.
+- I stream as LilSpatty on Twitch and Kick through Restream, with OBS Studio. Scenes: Just Me, Display (my markets and screen-share scene), Gaming, BRB, Offline. Blue Yeti mic. Two monitors: the right one is on stream, the left one is private.
 - I'm not a programmer. Setup and daily use have to be simple, and explanations have to be in plain English.
 - Windows 11 with Smart App Control on. It blocks downloaded `.bat` files until the ZIP is unblocked, and may object to unsigned DLLs. Don't tell me to turn it off.
 - No NVIDIA GPU. Speech-to-text runs on the CPU, alongside Dota 2 and OBS.
