@@ -10,6 +10,8 @@ It is being built in steps. **So far: the overlay with six kinds of widget, OBS 
 
 ## Start it
 
+Keep the Producer folder outside OneDrive (for example `C:\Producer`), so your keys are not uploaded and nothing gets locked while it runs.
+
 Double-click **start.bat**. The first run takes a minute or two to set itself up.
 A black window opens and stays open (that is Producer running), and the control panel opens in your browser.
 

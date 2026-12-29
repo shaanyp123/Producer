@@ -10,9 +10,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import threading
 import time
+import warnings
 from collections import deque
 from typing import Any, Awaitable, Callable
 
@@ -183,6 +185,10 @@ class Voice:
         self.model_problem = "Getting the speech model ready (the first time downloads about 150 MB)…"
         self._notify()
         try:
+            # Quiet two harmless download notices so the Producer window stays readable.
+            os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+            warnings.filterwarnings("ignore", module="huggingface_hub")
+            logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
             from faster_whisper import WhisperModel
 
             self._model = WhisperModel(
