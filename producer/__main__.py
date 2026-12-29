@@ -9,6 +9,7 @@ from pathlib import Path
 
 import uvicorn
 
+from .config import Config
 from .core import Core
 from .obs import ObsClient
 from .server import create_app
@@ -35,7 +36,7 @@ def main() -> None:
         password=os.environ.get("OBS_WEBSOCKET_PASSWORD", ""),
         port=env_int("OBS_WEBSOCKET_PORT", 4455),
     )
-    app = create_app(Core(store, obs), port, env_path)
+    app = create_app(Core(store, obs), port, env_path, Config(ROOT / "data" / "config.json"))
 
     base = f"http://127.0.0.1:{port}"
     print()

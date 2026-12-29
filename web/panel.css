@@ -132,4 +132,18 @@ h3 { margin: 12px 0 6px; font-size: 13px; font-weight: 700; color: var(--dim); }
 .confirm strong { font-size: 17px; }
 .confirm .hint { margin-right: auto; }
 
+/* Ask Producer */
+.voice-status { margin: 0 0 10px; font-weight: 700; }
+.voice-status.hot { color: var(--red); }
+form.say { grid-template-columns: 1fr auto; }
+.problems { margin: 10px 0 0; padding-left: 18px; color: #ffb3bb; font-size: 13px; }
+#api-key-form { margin-top: 10px; }
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--dim); font-size: 13px; font-weight: 700; }
+.setting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; }
+.setting select { width: auto; max-width: 100%; }
+.summary { align-self: center; margin-right: auto; overflow-wrap: anywhere; }
+.btn.key { font-size: 12px; font-weight: 600; color: var(--dim); padding: 4px 8px; }
+#log .heard { display: block; }
+
 [hidden] { display: none !important; }

@@ -62,13 +62,15 @@
     return card;
   }
 
-  function updateCard(card, widget) {
-    card.classList.toggle("is-hidden", !widget.visible);
-    card.querySelector(".card-title").textContent = widget.title;
-    card.querySelector(".toggle").textContent = widget.visible ? "Hide" : "Show";
-    fillSlots(card.querySelector("select"), widget.slot);
+  let voiceState = { counter_keys: [] };
 
-    const rows = card.querySelector(".items");
+  function counterKey(widget, index) {
+    return voiceState.counter_keys.find((k) => k.id === widget.id && k.item === index && k.delta === 1);
+  }
+
+  function updateCounter(rows, widget) {
+    if (rows.dataset.kind !== "counter") rows.replaceChildren();
+    rows.dataset.kind = "counter";
     while (rows.children.length > widget.items.length) rows.lastChild.remove();
     widget.items.forEach((item, index) => {
       let row = rows.children[index];
@@ -81,6 +83,11 @@
           button("−", "big minus", "Subtract one from " + name(), () => add(-1)),
           el("span", "item-value"),
           button("+", "big plus", "Add one to " + name(), () => add(1)),
+          button("", "key", "", () => {
+            const current = counterKey(widget, index);
+            if (current) post("/api/voice", { op: "clear_counter_key", key: current.key });
+            else post("/api/voice", { op: "set_counter_key", id: widget.id, item: index, delta: 1 });
+          }),
           button("Reset", "reset", "Reset " + name() + " to zero", () =>
             send({ type: "counter.set", id: widget.id, item: index, value: 0 })
           )
@@ -91,7 +98,84 @@
       label.textContent = item.label;
       label.hidden = !item.label;
       row.querySelector(".item-value").textContent = String(item.value);
+      const key = row.querySelector(".key");
+      const current = counterKey(widget, index);
+      key.textContent = current ? "+1 key: " + current.label + " ✕" : "Set +1 key";
+      const hint = current
+        ? "Remove the " + current.label + " key from this counter"
+        : "Pick a keyboard key that adds one, even with no internet";
+      key.title = hint;
+      key.setAttribute("aria-label", hint);
     });
+  }
+
+  function clockText(seconds) {
+    const total = Math.max(0, Math.round(seconds));
+    const m = Math.floor(total / 60);
+    return m + ":" + String(total % 60).padStart(2, "0");
+  }
+
+  const summaries = {
+    timer(rows, w) {
+      const elapsed = Math.max(0, w.banked + (w.running ? Date.now() / 1000 - w.started_at : 0));
+      const text = w.mode === "down"
+        ? "Countdown, " + clockText(w.duration - elapsed) + " left"
+        : "Stopwatch at " + clockText(elapsed);
+      rows.append(
+        el("span", "summary", text + (w.running ? "" : " (paused)")),
+        button(w.running ? "Pause" : "Start", "", (w.running ? "Pause " : "Start ") + w.title, () =>
+          send({ type: "timer.control", id: w.id, op: w.running ? "pause" : "start" })
+        ),
+        button("Reset", "", "Reset " + w.title, () => send({ type: "timer.control", id: w.id, op: "reset" }))
+      );
+    },
+    poll(rows, w) {
+      w.options.forEach((option, index) => {
+        rows.append(
+          button(option.label + ": " + option.votes + "  +1", "", "Add a vote for " + option.label, () =>
+            send({ type: "poll.vote", id: w.id, item: index, votes: 1 })
+          )
+        );
+      });
+      rows.append(
+        button(w.open ? "Close poll" : "Reopen poll", "", w.open ? "Close the poll" : "Reopen the poll", () =>
+          send({ type: "poll.open", id: w.id, open: !w.open })
+        )
+      );
+    },
+    goal(rows, w) {
+      rows.append(el("span", "summary", w.current + " of " + w.target + (w.unit ? " " + w.unit : "")));
+    },
+    note(rows, w) {
+      rows.append(el("span", "summary", w.text));
+    },
+    trades(rows, w) {
+      const open = w.trades.filter((t) => t.pct === null).map((t) => t.label);
+      rows.append(
+        el("span", "summary", w.wins + "W – " + w.losses + "L" + (open.length ? " · open: " + open.join(", ") : "")),
+        button(w.show_dollars ? "Showing $ and %" : "Showing % only", "", "Switch between percent only and dollars too", () =>
+          send({ type: "trades.settings", show_dollars: !w.show_dollars })
+        )
+      );
+    },
+  };
+
+  function updateCard(card, widget) {
+    card.classList.toggle("is-hidden", !widget.visible);
+    card.querySelector(".card-title").textContent = widget.title;
+    card.querySelector(".toggle").textContent = widget.visible ? "Hide" : "Show";
+    fillSlots(card.querySelector("select"), widget.slot);
+    const rows = card.querySelector(".items");
+    if (widget.kind === "counter") {
+      updateCounter(rows, widget);
+    } else if (summaries[widget.kind]) {
+      const hadFocus = rows.contains(document.activeElement);
+      rows.dataset.kind = widget.kind;
+      rows.className = "items row";
+      rows.replaceChildren();
+      summaries[widget.kind](rows, widget);
+      if (hadFocus && rows.querySelector("button")) rows.querySelector("button").focus();
+    }
   }
 
   function renderWidgets(widgets) {
@@ -124,7 +208,9 @@
           el("time", "", when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }))
         );
         const text = el("span");
-        if (entry.heard) text.append(el("span", "heard", "Heard: “" + entry.heard + "” — "));
+        if (entry.heard) {
+          text.append(el("span", "heard", (entry.source === "typed" ? "Typed: “" : "Heard: “") + entry.heard + "”"));
+        }
         text.append(entry.did);
         row.append(text);
         return row;
@@ -206,7 +292,47 @@
     }
   }
 
+  const VOICE_STATES = {
+    listening: "● Listening… let go when you're done",
+    transcribing: "Working out what you said…",
+  };
+
+  function renderBrain(brain, voice) {
+    voiceState = voice;
+    const capturing = voice.capturing;
+    let status = "";
+    if (capturing) status = "Press the key you want to use now (Esc cancels)…";
+    else if (VOICE_STATES[voice.state]) status = VOICE_STATES[voice.state];
+    else if (brain.busy) status = "Thinking…";
+    else if (!voice.ready) status = "Voice isn't ready yet. You can type requests below.";
+    else if (!voice.talk_key_set) status = "Pick a talk key below, or type a request.";
+    else status = "Hold " + voice.talk_key + " and talk, or type a request.";
+    $("voice-status").textContent = status;
+    $("voice-status").className = "voice-status" + (voice.state === "listening" || capturing ? " hot" : "");
+
+    const problems = voice.problems.slice();
+    if (brain.problem) problems.unshift(brain.problem);
+    $("brain-problems").replaceChildren(...problems.map((text) => el("li", "", text)));
+    $("brain-problems").hidden = problems.length === 0;
+    $("api-key-form").hidden = brain.ready;
+
+    $("talk-key").textContent = voice.talk_key;
+    $("set-talk-key").textContent = capturing === "talk" ? "Cancel" : "Change";
+    const mic = $("microphone");
+    const names = ["", ...voice.microphones];
+    if (mic.options.length !== names.length) {
+      mic.replaceChildren(...names.map((n) => new Option(n || "Automatic (Yeti if found)", n)));
+    }
+    if (document.activeElement !== mic) {
+      mic.value = voice.microphones.includes(voice.microphone) ? voice.microphone : "";
+    }
+    $("mic-now").textContent = voice.microphone ? "Using: " + voice.microphone : "";
+    $("cost").textContent =
+      "Claude cost since Producer started: $" + brain.cost.toFixed(4) + " (" + brain.requests + " requests)";
+  }
+
   function render(state) {
+    renderBrain(state.brain, state.voice);
     renderObs(state.obs, state.confirm);
     slots = state.slots;
     fillSlots($("new-slot"));
@@ -238,6 +364,23 @@
   }
 
   $("undo").addEventListener("click", () => send({ type: "undo" }));
+  $("say-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = $("say").value.trim();
+    if (!text) return;
+    $("say").value = "";
+    await post("/api/say", { text });
+  });
+  $("api-key-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (await post("/api/api-key", { key: $("api-key").value })) $("api-key").value = "";
+  });
+  $("set-talk-key").addEventListener("click", () =>
+    post("/api/voice", { op: voiceState.capturing === "talk" ? "cancel" : "set_talk_key" })
+  );
+  $("microphone").addEventListener("change", () =>
+    post("/api/voice", { op: "microphone", name: $("microphone").value })
+  );
   $("confirm-yes").addEventListener("click", () => post("/api/confirm", { id: confirmId, accept: true }));
   $("confirm-no").addEventListener("click", () => post("/api/confirm", { id: confirmId, accept: false }));
   $("obs-password-form").addEventListener("submit", async (event) => {

@@ -11,7 +11,8 @@ BASE = f"http://127.0.0.1:{PORT}"
 
 def client(tmp_path):
     core = Core(Store(tmp_path / "s.json"), ObsClient(port=1))
-    return TestClient(create_app(core, PORT, tmp_path / ".env"), base_url=BASE)
+    from producer.config import Config
+    return TestClient(create_app(core, PORT, tmp_path / ".env", Config(tmp_path / "config.json"), use_voice=False), base_url=BASE)
 
 
 def test_panel_action_reaches_overlay(tmp_path):
@@ -70,3 +71,34 @@ def test_obs_password_is_saved_to_env_and_never_sent_back(tmp_path, monkeypatch)
 
 def test_confirm_route_refuses_unknown_ids(tmp_path):
     assert client(tmp_path).post("/api/confirm", json={"id": "x", "accept": True}).status_code == 400
+
+
+def test_typed_request_without_key_gives_a_plain_message(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    c = client(tmp_path)
+    r = c.post("/api/say", json={"text": "add a timer"})
+    assert r.status_code == 200 and "API key" in r.json()["did"]
+    assert c.post("/api/say", json={"text": "  "}).status_code == 400
+
+
+def test_api_key_is_saved_and_never_sent_to_any_page(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    c = client(tmp_path)
+    secret = "sk-ant-test-" + "a" * 40
+    assert c.post("/api/api-key", json={"key": "short"}).status_code == 400
+    assert c.post("/api/api-key", json={"key": secret}).status_code == 200
+    assert f"ANTHROPIC_API_KEY={secret}" in (tmp_path / ".env").read_text()
+    host = {"Host": f"127.0.0.1:{PORT}"}
+    with c.websocket_connect("/ws/panel", headers=host) as panel, c.websocket_connect("/ws/overlay", headers=host) as overlay:
+        panel_text = panel.receive_text()
+        assert secret not in panel_text and '"has_key":true' in panel_text.replace(" ", "")
+        assert secret not in overlay.receive_text()
+
+
+def test_voice_settings_route(tmp_path):
+    c = client(tmp_path)
+    c.post("/api/action", json={"type": "widget.create", "kind": "counter", "title": "Deaths"})
+    assert c.post("/api/voice", json={"op": "set_counter_key", "id": "deaths", "item": 0}).status_code == 200
+    assert c.post("/api/voice", json={"op": "set_counter_key", "id": "deaths", "item": 9}).status_code == 400
+    assert c.post("/api/voice", json={"op": "cancel"}).status_code == 200
+    assert c.post("/api/voice", json={"op": "nope"}).status_code == 400

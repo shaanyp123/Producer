@@ -91,3 +91,45 @@ html, body {
   35% { transform: scale(1.3); color: var(--red); }
   100% { transform: scale(1); }
 }
+
+/* Shared bar */
+.bar { height: 12px; background: rgba(255, 255, 255, 0.12); border-radius: 99px; overflow: hidden; }
+.bar.big { height: 22px; min-width: 420px; }
+.bar-fill { height: 100%; width: 0; background: var(--green); border-radius: 99px; transition: width 0.5s ease; }
+
+/* Timer */
+.timer-value { font-size: 68px; line-height: 1.05; font-variant-numeric: tabular-nums; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.7); }
+.widget-timer.paused .timer-value { opacity: 0.55; }
+.widget-timer.done { border-color: var(--red); border-left-color: var(--red); }
+.widget-timer.done .timer-value { color: var(--red); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.35; } }
+
+/* Poll */
+.widget-poll { min-width: 420px; }
+.widget-poll .widget-title { white-space: normal; text-transform: none; letter-spacing: 0.02em; font-size: 26px; color: var(--white); margin-bottom: 8px; }
+.poll-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; margin-top: 8px; font-size: 24px; }
+.poll-row .bar { grid-column: 1 / -1; }
+.poll-pct { font-variant-numeric: tabular-nums; opacity: 0.85; }
+.poll-row.leading .poll-label, .poll-row.leading .poll-pct { color: var(--green); opacity: 1; }
+.poll-row:not(.leading) .bar-fill { background: var(--green-edge); }
+.widget-poll.closed { border-left-color: var(--red); }
+.widget-poll.closed .widget-title::after { content: "  · CLOSED"; color: var(--red); font-size: 18px; letter-spacing: 0.1em; }
+
+/* Goal */
+.goal-numbers { font-size: 40px; line-height: 1.2; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+.widget-goal.reached .goal-numbers { color: var(--green); }
+
+/* Note */
+.widget-note { max-width: 620px; }
+.note-text { font-size: 30px; line-height: 1.25; font-weight: 800; overflow-wrap: anywhere; }
+
+/* Trades */
+.widget-trades { min-width: 520px; }
+.trades-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 4px; }
+.trades-record { font-size: 34px; font-variant-numeric: tabular-nums; }
+.win { color: var(--green); }
+.loss { color: var(--red); }
+.trade-row { display: grid; grid-template-columns: 1fr auto auto; gap: 18px; align-items: baseline; padding: 5px 0; border-top: 1px solid rgba(255, 255, 255, 0.1); font-size: 26px; white-space: nowrap; }
+.trade-prices { font-size: 20px; font-weight: 700; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.trade-result { min-width: 5.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.trade-result.open { color: var(--white); opacity: 0.7; font-size: 20px; letter-spacing: 0.1em; }

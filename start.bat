@@ -24,6 +24,23 @@ if errorlevel 1 goto :failed
 copy /y requirements.txt ".venv\requirements.installed" >nul
 
 :ready
+rem Voice parts (microphone, hotkeys, speech-to-text). If these fail to
+rem install, Producer still starts and the typed box still works.
+fc /b requirements-voice.txt ".venv\voice.installed" >nul 2>nul
+if not errorlevel 1 goto :run
+echo Installing the voice parts. This one can take a few minutes...
+".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r requirements-voice.txt
+if errorlevel 1 goto :novoice
+copy /y requirements-voice.txt ".venv\voice.installed" >nul
+goto :run
+
+:novoice
+echo.
+echo The voice parts did not install, so push-to-talk is off for now.
+echo Everything else works. Run start.bat again later to retry.
+echo.
+
+:run
 if not exist ".env" copy ".env.example" ".env" >nul
 ".venv\Scripts\python.exe" -m producer
 echo.

@@ -1,0 +1,5 @@
+# Push-to-talk: microphone, hotkeys and speech-to-text on this PC.
+numpy>=1.26
+sounddevice>=0.5
+pynput>=1.7
+faster-whisper>=1.1

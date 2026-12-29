@@ -15,9 +15,15 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from .brain import Brain
+from .config import Config
 from .core import Core
 from .settings import save_env_value
 from .state import ActionError
+from .voice import Voice
+
+# Things speech-to-text tends to "hear" in silence. Treated as nothing said.
+NOT_SPEECH = {"", "you", "thank you", "thanks", "thanks for watching", "bye", "okay", "ok"}
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -42,19 +48,54 @@ class Hub:
         await self._send_all(self.panels, self.core.panel_view())
 
 
-def create_app(core: Core, port: int, env_path: Path | None = None) -> FastAPI:
+def create_app(
+    core: Core,
+    port: int,
+    env_path: Path | None = None,
+    config: Config | None = None,
+    use_voice: bool = True,
+) -> FastAPI:
     store = core.store
     hub = Hub(core)
     core.broadcast = hub.broadcast
     core.obs.on_change = hub.broadcast
+    brain = Brain(core)
+    core.panel_extras["brain"] = brain.view
+
+    async def heard(text: str) -> None:
+        """Something was said while the talk key was held."""
+        if text.lower().strip(" .!?,") in NOT_SPEECH:
+            store.add_log("Didn't catch that. Hold the key, speak, then let go.", source="voice")
+            await hub.broadcast()
+            return
+        await brain.handle(text, source="voice")
+
+    async def key_action(action: dict[str, Any]) -> None:
+        """A counter key was pressed. Works with no internet."""
+        try:
+            await core.run(action, source="hotkey")
+        except ActionError:
+            pass
+
+    def speech_hints() -> str:
+        names = core.obs.scenes + [w["title"] for w in store.widgets.values()]
+        return "Stream producer commands. " + ", ".join(names[:30])
+
+    voice = Voice(config or Config(), heard, key_action, hub.broadcast, speech_hints)
+    core.panel_extras["voice"] = voice.view
+    app_state = {"brain": brain, "voice": voice}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        obs_task = asyncio.create_task(core.obs.run())
+        tasks = [asyncio.create_task(core.obs.run())]
+        if use_voice:
+            tasks.append(asyncio.create_task(voice.start()))
         yield
-        obs_task.cancel()
+        for task in tasks:
+            task.cancel()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.parts = app_state
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     allowed_origins = {f"http://{host}" for host in allowed_hosts}
 
@@ -125,6 +166,60 @@ def create_app(core: Core, port: int, env_path: Path | None = None) -> FastAPI:
             core.obs.set_password(password)
             return {"did": "Saved."}
         except (ActionError, ValueError) as err:
+            return refused(err)
+
+    @app.post("/api/say")
+    async def say(request: Request):
+        """The typed backup for push-to-talk."""
+        try:
+            text = (await read_json(request)).get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise ActionError("Type a request first.")
+            return {"did": await brain.handle(text, source="typed")}
+        except ActionError as err:
+            return refused(err)
+
+    @app.post("/api/api-key")
+    async def api_key(request: Request):
+        try:
+            key = (await read_json(request)).get("key")
+            if not isinstance(key, str) or len(key.strip()) < 20 or len(key) > 300 or " " in key.strip():
+                raise ActionError("That doesn't look like an Anthropic API key.")
+            if env_path:
+                save_env_value(env_path, "ANTHROPIC_API_KEY", key.strip())
+            brain.set_key(key)
+            await hub.broadcast()
+            return {"did": "Saved."}
+        except (ActionError, ValueError) as err:
+            return refused(err)
+
+    @app.post("/api/voice")
+    async def voice_settings(request: Request):
+        try:
+            body = await read_json(request)
+            op = body.get("op")
+            if op == "set_talk_key":
+                voice.begin_capture("talk")
+            elif op == "set_counter_key":
+                widget = store.find(body.get("id"), "counter")
+                item = body.get("item")
+                if not isinstance(item, int) or not 0 <= item < len(widget["items"]):
+                    raise ActionError("That counter part does not exist.")
+                delta = -1 if body.get("delta") == -1 else 1
+                voice.begin_capture("counter", {"id": widget["id"], "item": item, "delta": delta})
+            elif op == "cancel":
+                voice.cancel_capture()
+            elif op == "clear_counter_key":
+                voice.clear_counter_key(str(body.get("key")))
+            elif op == "microphone":
+                name = body.get("name")
+                voice.config.set("microphone", name if isinstance(name, str) and name else None)
+                voice.open_microphone(voice.config["microphone"])
+            else:
+                raise ActionError("That request was not understood.")
+            await hub.broadcast()
+            return {"did": "OK"}
+        except ActionError as err:
             return refused(err)
 
     async def serve_socket(ws: WebSocket, group: set[WebSocket], view) -> None:

@@ -1,0 +1,94 @@
+import asyncio
+from types import SimpleNamespace as NS
+
+import numpy as np
+
+from producer.config import Config
+from producer.voice import SAMPLE_RATE, Voice, key_id, key_label
+
+
+def key(name=None, vk=None, char=None):
+    return NS(name=name, vk=vk, char=char)
+
+
+def test_key_names():
+    assert key_id(key(name="f9")) == "f9" and key_label("f9") == "F9"
+    assert key_id(key(vk=65, char="a")) == "vk65" and key_label("vk65") == "A"
+    assert key_label("mouse:x2") == "Mouse side button 2" and key_label(None) == "not set"
+    assert key_label("scroll_lock") == "Scroll Lock" and key_label("vk97") == "Numpad 1"
+
+
+class Rig:
+    def __init__(self, tmp_path):
+        self.heard, self.actions = [], []
+        self.config = Config(tmp_path / "config.json")
+
+        async def on_speech(text):
+            self.heard.append(text)
+
+        async def on_action(action):
+            self.actions.append(action)
+
+        async def on_change():
+            pass
+
+        self.voice = Voice(self.config, on_speech, on_action, on_change)
+        v = self.voice
+        v._np = np
+        v.hotkeys_problem = v.mic_problem = v.model_problem = None
+        v.transcribe = lambda audio: f"{len(audio) / SAMPLE_RATE:.1f}s of audio"
+
+    def speak(self, seconds):
+        for _ in range(int(seconds * 10)):
+            self.voice._audio(np.full((SAMPLE_RATE // 10, 1), 0.1, dtype="float32"), SAMPLE_RATE // 10, None, None)
+
+
+def test_talk_key_records_only_while_held(tmp_path):
+    async def go():
+        rig = Rig(tmp_path)
+        v = rig.voice
+        v.loop = asyncio.get_running_loop()
+        v.begin_capture("talk")
+        v._key_down(key(name="f9")); v._key_up(key(name="f9"))
+        assert rig.config["talk_key"] == "f9" and v.capture is None and v.state == "idle"
+
+        rig.speak(5)                      # talking with the key up: nothing is kept
+        assert not v._chunks and v._pre_roll_samples <= 0.4 * SAMPLE_RATE
+        v._key_down(key(name="f9"))
+        assert v.state == "listening"
+        v._key_down(key(name="f9"))       # keyboard auto-repeat is ignored
+        rig.speak(2)
+        v._key_up(key(name="f9"))
+        await asyncio.sleep(0.2)
+        assert rig.heard == ["2.4s of audio"] and v.state == "idle"   # 2s + the split-second lead-in
+        assert not v._chunks and not v._pre_roll                        # nothing left in memory
+
+        v._key_down(key(name="f9")); rig.speak(0.2); v._key_up(key(name="f9"))
+        await asyncio.sleep(0.1)
+        assert len(rig.heard) == 1        # a quick tap is not a request
+        assert Config(tmp_path / "config.json")["talk_key"] == "f9"   # remembered after restart
+    asyncio.run(go())
+
+
+def test_counter_keys_and_esc(tmp_path):
+    async def go():
+        rig = Rig(tmp_path)
+        v = rig.voice
+        v.loop = asyncio.get_running_loop()
+        v.begin_capture("counter", {"id": "deaths", "item": 0, "delta": 1})
+        v._mouse_click(0, 0, NS(name="x2"), True); v._mouse_click(0, 0, NS(name="x2"), False)
+        assert rig.config["counter_keys"] == {"mouse:x2": {"id": "deaths", "item": 0, "delta": 1}}
+        v._mouse_click(0, 0, NS(name="left"), True)     # ordinary clicks are never hotkeys
+        v._mouse_click(0, 0, NS(name="x2"), True); v._mouse_click(0, 0, NS(name="x2"), False)
+        await asyncio.sleep(0.05)
+        assert rig.actions == [{"type": "counter.add", "id": "deaths", "item": 0, "delta": 1}]
+
+        v.begin_capture("talk")
+        v._key_down(key(name="esc")); v._key_up(key(name="esc"))
+        assert rig.config["talk_key"] is None and v.capture is None
+
+        v.begin_capture("talk")                          # taking a counter's key moves it
+        v._mouse_click(0, 0, NS(name="x2"), True); v._mouse_click(0, 0, NS(name="x2"), False)
+        assert rig.config["talk_key"] == "mouse:x2" and rig.config["counter_keys"] == {}
+        v.forget_widget(set())
+    asyncio.run(go())

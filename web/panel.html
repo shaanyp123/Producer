@@ -23,6 +23,31 @@
 </section>
 
 <section>
+  <h2>Ask Producer</h2>
+  <p id="voice-status" class="voice-status" role="status"></p>
+  <form id="say-form" class="say">
+    <input id="say" maxlength="600" autocomplete="off" aria-label="Type a request"
+           placeholder="e.g. add a deaths counter · switch to BRB · 5 minute break timer">
+    <button class="btn primary">Send</button>
+  </form>
+  <ul id="brain-problems" class="problems" hidden></ul>
+  <form id="api-key-form" hidden>
+    <label>Anthropic API key
+      <input id="api-key" type="password" autocomplete="off" maxlength="300" required>
+    </label>
+    <button class="btn primary">Save key</button>
+  </form>
+  <details>
+    <summary>Voice settings and cost</summary>
+    <p class="setting">Talk key: <strong id="talk-key"></strong>
+      <button id="set-talk-key" class="btn" type="button">Change</button></p>
+    <p class="setting"><label for="microphone">Microphone</label>
+      <select id="microphone"></select> <span id="mic-now" class="hint"></span></p>
+    <p id="cost" class="hint"></p>
+  </details>
+</section>
+
+<section>
   <h2>OBS <span id="obs-status" class="status off">Not connected</span></h2>
   <p id="obs-error" class="hint" hidden></p>
   <form id="obs-password-form" hidden>
@@ -49,7 +74,7 @@
 <section>
   <h2>On the overlay</h2>
   <div id="widgets"></div>
-  <p id="empty" class="hint">Nothing yet. Add a counter below.</p>
+  <p id="empty" class="hint">Nothing yet. Ask for a widget above, or add a counter below.</p>
 </section>
 
 <section>

@@ -1,0 +1,38 @@
+"""Small saved preferences: the push-to-talk key, counter keys and microphone."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+DEFAULTS: dict[str, Any] = {
+    "talk_key": None,        # e.g. "f9" or "mouse:x2"; chosen in the control panel
+    "counter_keys": {},      # key name -> {"id": widget id, "item": part number, "delta": +1 or -1}
+    "microphone": None,      # device name; None means "find the Yeti, else Windows default"
+}
+
+
+class Config:
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path
+        self.data = json.loads(json.dumps(DEFAULTS))
+        if path and path.exists():
+            try:
+                saved = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(saved, dict):
+                    self.data.update({k: v for k, v in saved.items() if k in DEFAULTS})
+            except (OSError, ValueError):
+                pass
+
+    def __getitem__(self, key: str) -> Any:
+        return self.data[key]
+
+    def set(self, key: str, value: Any) -> None:
+        self.data[key] = value
+        if self.path:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+            os.replace(tmp, self.path)

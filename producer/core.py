@@ -33,6 +33,8 @@ class Core:
         self.obs = obs
         self.pending: dict[str, Any] | None = None
         self.broadcast: Callable[[], Awaitable[None]] | None = None
+        # Extra sections for the control panel, e.g. {"brain": brain.view}.
+        self.panel_extras: dict[str, Callable[[], Any]] = {}
         self._expiry: asyncio.TimerHandle | None = None
 
     # ---- views --------------------------------------------------------------
@@ -42,6 +44,8 @@ class Core:
         view["obs"] = self.obs.view()
         pending = self._live_pending()
         view["confirm"] = {"id": pending["id"], "label": pending["label"]} if pending else None
+        for name, extra in self.panel_extras.items():
+            view[name] = extra()
         return view
 
     def _live_pending(self) -> dict[str, Any] | None:
@@ -49,7 +53,7 @@ class Core:
             self.pending = None
         return self.pending
 
-    async def _notify(self) -> None:
+    async def notify(self) -> None:
         if self.broadcast:
             await self.broadcast()
 
@@ -57,21 +61,24 @@ class Core:
 
     async def run(self, action: Any, source: str = "panel", heard: str | None = None) -> str:
         """Carry out one action, record it in the activity list, and return what happened."""
+        did = await self.execute(action)
+        self.store.add_log(did, source=source, heard=heard)
+        await self.notify()
+        return did
+
+    async def execute(self, action: Any) -> str:
+        """Carry out one action without recording it (the caller records it)."""
         if not isinstance(action, dict):
             raise ActionError("That request was not understood.")
         kind = str(action.get("type", ""))
         try:
             if kind == "undo":
-                did = await self._undo()
-            elif kind.startswith("obs."):
-                did = await self._obs(action, remember=True)
-            else:
-                did = self.store.apply(action)
+                return await self._undo()
+            if kind.startswith("obs."):
+                return await self._obs(action, remember=True)
+            return self.store.apply(action)
         except ObsError as err:
             raise ActionError(str(err)) from None
-        self.store.add_log(did, source=source, heard=heard)
-        await self._notify()
-        return did
 
     async def _undo(self) -> str:
         entry = self.store.pop_undo()
@@ -149,7 +156,7 @@ class Core:
             self._expiry.cancel()
         loop = asyncio.get_running_loop()
         self._expiry = loop.call_later(
-            CONFIRM_SECONDS + 0.5, lambda: loop.create_task(self._notify())
+            CONFIRM_SECONDS + 0.5, lambda: loop.create_task(self.notify())
         )
         return f"Waiting for you to confirm: {label}"
 
@@ -163,11 +170,11 @@ class Core:
             try:
                 await self.obs.set_streaming(pending["active"])
             except ObsError as err:
-                await self._notify()
+                await self.notify()
                 raise ActionError(str(err)) from None
             did = "Started streaming" if pending["active"] else "Stopped streaming"
         else:
             did = f"Cancelled: {pending['label']}"
         self.store.add_log(did, source="panel")
-        await self._notify()
+        await self.notify()
         return did

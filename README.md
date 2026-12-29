@@ -1,7 +1,7 @@
 # Producer
 
 An AI stream producer that runs on your Windows PC next to OBS.
-It is being built in steps. **So far: the overlay with counters, and OBS control from the control panel.**
+It is being built in steps. **So far: the overlay with six kinds of widget, OBS control, and push-to-talk or typed requests.**
 
 ## What you need
 
@@ -46,6 +46,42 @@ The OBS box turns to **Connected** and shows your scenes, the sources in the cur
 - **Start stream… / stop stream…** never acts by itself. A red box asks you to **Confirm** first, and it gives up after 30 seconds. Undo never touches the stream.
 
 If OBS is closed, Producer keeps running and reconnects when OBS is back.
+
+## Talk to it
+
+**One-time setup**
+
+1. Get an API key at https://platform.claude.com (Settings → API keys), add at least $5 of credits, and set a monthly spend limit.
+2. In the control panel's **Ask Producer** box, paste the key and click **Save key**.
+3. Open **Voice settings and cost**, click **Change** next to Talk key, then press the key you want to hold while talking.
+   Pick one your game doesn't use, such as F9, Scroll Lock or a mouse side button.
+4. Check the microphone shown is your Yeti. If not, pick it from the list.
+
+The first start downloads the speech model (about 150 MB), so give it a minute.
+
+**Using it**
+
+Hold the talk key, say what you want, let go. Or type the same thing in the box. For example:
+
+- "Can we get a death tracker?" then "add one death"
+- "Start a five minute break timer"
+- "Switch to BRB" · "mute the Yeti" · "start recording"
+- "I bought NVDA 450 calls for January 17th at 2.10" then "sold the NVDA calls at 3.40"
+- "Start a poll: next game, Dota or chess?" then "two votes for Dota"
+- "Sub goal of 100, we're at 64" · "put up a note saying back at 9"
+- "Hide the trades" · "move the timer to the bottom right" · "undo"
+
+The Activity list shows what it heard and what it did. **Undo** reverses the last thing.
+
+**Good to know**
+
+- Your voice is turned into text on your PC. Only the text is sent to Claude, along with the names of your widgets, scenes and sources. Audio is never saved or sent.
+- The microphone is only kept while the talk key is held.
+- Trades are only what you tell it. It never connects to a brokerage. Percent is shown by default; say "show dollars on the trades" to add dollars.
+- Each counter has a **Set +1 key** button. That key adds one instantly and works with no internet.
+- If the internet or Claude is down, widgets stay up, the panel buttons work, and simple requests like "add one death" and "switch to BRB" are still understood.
+- "Go live" or "end the stream" by voice only raises the Confirm box. It never acts until you click.
+- The cost so far is shown under **Voice settings and cost**.
 
 ## Updating to a newer version
 

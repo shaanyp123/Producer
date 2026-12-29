@@ -12,8 +12,8 @@
     return node;
   }
 
-  const renderers = {
-    counter: {
+  const renderers = {};
+  renderers.counter = {
       build(node) {
         node.append(el("div", "widget-title"), el("div", "counter-items"));
       },
@@ -41,6 +41,150 @@
           label.hidden = !item.label;
         });
       },
+  };
+
+  function clock(seconds) {
+    const total = Math.max(0, Math.round(seconds));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = String(total % 60).padStart(2, "0");
+    return h ? h + ":" + String(m).padStart(2, "0") + ":" + sec : m + ":" + sec;
+  }
+
+  function number(value) {
+    // 4 stays "4", 2.1 becomes "2.10", like a price.
+    const whole = Number.isInteger(Number(value));
+    return Number(value).toLocaleString("en-US", {
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  function money(value) {
+    const text = "$" + Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+    return (value < 0 ? "−" : "+") + text;
+  }
+
+  function titled(node, bodyClass) {
+    node.append(el("div", "widget-title"), el("div", bodyClass));
+  }
+
+  renderers.timer = {
+    build(node) {
+      titled(node, "timer-value");
+    },
+    update(node, widget) {
+      node.querySelector(".widget-title").textContent = widget.title;
+      node._timer = widget;
+      tickTimer(node);
+    },
+  };
+
+  function tickTimer(node) {
+    const w = node._timer;
+    let elapsed = w.banked + (w.running ? Date.now() / 1000 - w.started_at : 0);
+    elapsed = Math.max(0, elapsed);
+    const left = w.mode === "down" ? w.duration - elapsed : elapsed;
+    node.querySelector(".timer-value").textContent = clock(left);
+    node.classList.toggle("done", w.mode === "down" && left <= 0);
+    node.classList.toggle("paused", !w.running);
+  }
+
+  setInterval(() => {
+    for (const node of shown.values()) if (node._timer) tickTimer(node);
+  }, 250);
+
+  renderers.poll = {
+    build(node) {
+      titled(node, "poll-options");
+    },
+    update(node, widget) {
+      node.querySelector(".widget-title").textContent = widget.title;
+      node.classList.toggle("closed", !widget.open);
+      const total = widget.options.reduce((sum, o) => sum + o.votes, 0);
+      const top = Math.max(...widget.options.map((o) => o.votes));
+      const rows = node.querySelector(".poll-options");
+      while (rows.children.length > widget.options.length) rows.lastChild.remove();
+      widget.options.forEach((option, i) => {
+        let row = rows.children[i];
+        if (!row) {
+          row = el("div", "poll-row");
+          const bar = el("div", "bar");
+          bar.append(el("div", "bar-fill"));
+          row.append(el("span", "poll-label"), el("span", "poll-pct"), bar);
+          rows.append(row);
+        }
+        const pct = total ? Math.round((option.votes / total) * 100) : 0;
+        row.querySelector(".poll-label").textContent = option.label;
+        row.querySelector(".poll-pct").textContent = pct + "% · " + option.votes;
+        row.querySelector(".bar-fill").style.width = pct + "%";
+        row.classList.toggle("leading", total > 0 && option.votes === top);
+      });
+    },
+  };
+
+  renderers.goal = {
+    build(node) {
+      const bar = el("div", "bar big");
+      bar.append(el("div", "bar-fill"));
+      node.append(el("div", "widget-title"), el("div", "goal-numbers"), bar);
+    },
+    update(node, widget) {
+      node.querySelector(".widget-title").textContent = widget.title;
+      const unit = widget.unit || "";
+      const show = (v) => (unit === "$" ? "$" + number(v) : number(v));
+      node.querySelector(".goal-numbers").textContent =
+        show(widget.current) + " / " + show(widget.target) + (unit && unit !== "$" ? " " + unit : "");
+      const pct = Math.max(0, Math.min(100, (widget.current / widget.target) * 100));
+      node.querySelector(".bar-fill").style.width = pct + "%";
+      node.classList.toggle("reached", widget.current >= widget.target);
+    },
+  };
+
+  renderers.note = {
+    build(node) {
+      titled(node, "note-text");
+    },
+    update(node, widget) {
+      node.querySelector(".widget-title").textContent = widget.title;
+      node.querySelector(".note-text").textContent = widget.text;
+    },
+  };
+
+  renderers.trades = {
+    build(node) {
+      const head = el("div", "trades-head");
+      head.append(el("div", "widget-title"), el("div", "trades-record"));
+      node.append(head, el("div", "trades-rows"));
+    },
+    update(node, widget) {
+      node.querySelector(".widget-title").textContent = widget.title;
+      const record = node.querySelector(".trades-record");
+      record.replaceChildren(
+        el("span", "win", widget.wins + "W"),
+        el("span", "", " – "),
+        el("span", "loss", widget.losses + "L")
+      );
+      const latest = widget.trades.slice(-5).reverse();
+      node.querySelector(".trades-rows").replaceChildren(
+        ...latest.map((trade) => {
+          const row = el("div", "trade-row");
+          const open = trade.pct === null;
+          const prices = "$" + number(trade.entry) + (open ? "" : " → $" + number(trade.exit));
+          let result = "OPEN";
+          if (!open) {
+            result = (trade.pct > 0 ? "+" : trade.pct < 0 ? "−" : "") + Math.abs(trade.pct).toFixed(1) + "%";
+            if (widget.show_dollars) result += "  " + money(trade.pnl);
+          }
+          const cls = open ? "open" : trade.pct > 0 ? "win" : trade.pct < 0 ? "loss" : "flat";
+          row.append(
+            el("span", "trade-name", trade.label),
+            el("span", "trade-prices", prices),
+            el("span", "trade-result " + cls, result)
+          );
+          return row;
+        })
+      );
     },
   };
 
