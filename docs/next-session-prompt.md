@@ -19,12 +19,16 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/optimistic-
 ## About me and my setup
 
 - I stream as LilSpatty on Twitch and Kick through Restream, with OBS Studio. Scenes: Just Me, Display (my markets and screen-share scene), Gaming, BRB, Offline. Blue Yeti mic. Two monitors: the right one is on stream, the left one is private.
+- PC: AMD Ryzen 7 9700X (8 cores, 16 threads), 32 GB of memory. Speech-to-text is currently capped at 4 threads.
 - I'm not a programmer. Setup and daily use have to be simple, and explanations have to be in plain English.
 - Windows 11 with Smart App Control on. It blocks downloaded `.bat` files until the ZIP is unblocked, and may object to unsigned DLLs. Don't tell me to turn it off.
 - My graphics card is an AMD Radeon RX 9070 XT with 16 GB of memory (driver 32.0.31044.16), not NVIDIA. Speech-to-text currently runs on the CPU (faster-whisper only uses NVIDIA cards), alongside Dota 2 and OBS. If CPU load becomes a problem, check whether a speech engine that runs on AMD cards on Windows (for example whisper.cpp with Vulkan, or a DirectML build) is a dependable option, bearing in mind the card is also busy with Dota and with encoding the stream: OBS uses the AMD hardware H.264 encoder, so the stream is encoded on the graphics card, not the CPU.
-- I play Dota 2 with two friends on Discord. I wear headphones. Our soundboard is a Discord bot that joins the call.
+- I play Dota 2 with two friends on Discord. I wear headphones. Our soundboard is a Discord bot that joins the call. I own the Discord server, so I can invite bots. Both friends have agreed to their speech being transcribed and sent as text to Claude while a tracker is on.
+- My channel name is LilSpatty on both Twitch and Kick. My Restream plan is the free one.
+- OBS's replay buffer is on, set to 20 seconds.
+- The GitHub repo is private. Tell me whether the updater needs it public, and what the trade-off is, before I change that.
 - The Producer folder must live outside OneDrive. I update by downloading the branch ZIP, unblocking it, and copying it over the folder.
-- I have an Anthropic API key saved in `.env` through the control panel.
+- I have an Anthropic API key saved in `.env` through the control panel, with $100 of credits. Tell me the expected cost of each feature, and check with me before building anything likely to use more than a few dollars a month.
 
 ## Rules that must keep holding
 
@@ -48,13 +52,13 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/optimistic-
 
 ## What's open from the first round
 
-1. **On-the-fly widgets** are built and pass tests against a stand-in, and the sandbox held against a hostile test widget. I have not yet tested a real design request with my key. Ask me how that went and fix whatever I report. The design call sends `fallbacks="default"` on the beta endpoint and retries without it on a 400; confirm that shape against current docs.
+1. **On-the-fly widgets** are built and pass tests against a stand-in, and the sandbox held against a hostile test widget. I have not tested a real design request with my key yet. Have me test it early ("make me a win streak widget with a flame that gets bigger") and fix whatever I report. The design call sends `fallbacks="default"` on the beta endpoint and retries without it on a 400; confirm that shape against current docs.
 2. **Tracker accuracy.** Trackers only hear speech and can't see the game. A recent prompt change makes them skip remarks whose target is unclear ("that guy sucks"), untested against the live model. Each check sees the current sentence plus the previous four. Consider widening that window if I report misses.
 3. **Private tips** (the original step 5) and the **final guide** are not built.
 
 ## What to build
 
-Suggested order, earliest first. Reorder if you see a better dependency order, and tell me why.
+**Start with the Discord bot (section E).** It's the part I'm most excited about. After that, follow the order below, earliest first. Reorder if you see a better dependency order, and tell me why. If the updater in section A is quick, do it alongside the bot so my updates get easier.
 
 **A. Updating and safety net**
 - A one-click updater that replaces my download, unblock and copy routine, and works with Smart App Control.
@@ -103,7 +107,7 @@ Suggested order, earliest first. Reorder if you see a better dependency order, a
 - A session recap card: today's trades, record, best and worst.
 - A results curve of my percent results across the session.
 - A watchlist widget of tickers and levels I tell it.
-- A live price ticker. This needs an outside market-data feed, which is not a brokerage but is a new connection. Propose a provider and its cost and get my yes before building it.
+- A live price ticker. I want this, and I want it free if possible. It must come from a market-data provider, not a brokerage: I asked about Robinhood, and that is ruled out because it would mean logging in to my brokerage account, which breaks my own rule. Check which providers currently have a usable free tier for US stock quotes (options quotes are rarely free), tell me the limits such as delays or request caps, and get my yes before building it.
 
 **I. Finish**
 - The final plain-English guide and any polish to the start script.
