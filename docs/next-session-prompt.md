@@ -25,8 +25,8 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/optimistic-
 - My graphics card is an AMD Radeon RX 9070 XT with 16 GB of memory (driver 32.0.31044.16), not NVIDIA. Speech-to-text currently runs on the CPU (faster-whisper only uses NVIDIA cards), alongside Dota 2 and OBS. If CPU load becomes a problem, check whether a speech engine that runs on AMD cards on Windows (for example whisper.cpp with Vulkan, or a DirectML build) is a dependable option, bearing in mind the card is also busy with Dota and with encoding the stream: OBS uses the AMD hardware H.264 encoder, so the stream is encoded on the graphics card, not the CPU.
 - I play Dota 2 with two friends on Discord. I wear headphones. Our soundboard is a Discord bot that joins the call. I own the Discord server, so I can invite bots. Both friends have agreed to their speech being transcribed and sent as text to Claude while a tracker is on.
 - My channel name is LilSpatty on both Twitch and Kick. My Restream plan is the free one.
-- OBS's replay buffer is on, set to 20 seconds.
-- The GitHub repo is private. Tell me whether the updater needs it public, and what the trade-off is, before I change that.
+- OBS's replay buffer is on. It was 20 seconds and I may lengthen it for long teamfights, so read its length from OBS instead of assuming one.
+- The GitHub repo is private and stays private. Build the updater to work with that.
 - The Producer folder must live outside OneDrive. I update by downloading the branch ZIP, unblocking it, and copying it over the folder.
 - I have an Anthropic API key saved in `.env` through the control panel, with $100 of credits. Tell me the expected cost of each feature, and check with me before building anything likely to use more than a few dollars a month.
 
@@ -73,7 +73,7 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/optimistic-
 
 **C. Moments and recap**
 - "Clip that": by voice or hotkey, save OBS's replay buffer and log a timestamp.
-- Instant replay on stream: play the last 20 seconds or so in a corner. Its audio must go to the stream only, never my speakers.
+- Instant replay on stream: play the last stretch in a corner. Let me say how much ("replay the last 30 seconds"), up to what the replay buffer holds. Its audio must go to the stream only, never my speakers.
 - Twitch stream markers when I mark a moment (needs a Twitch app; get my sign-off first).
 - End-of-stream recap, private: counters, trades, clips, quotes and tracker totals, plus a draft title or social post.
 
