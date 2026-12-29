@@ -16,6 +16,8 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
+from .library import MAX_DATA, Library
+
 SLOTS = (
     "top-left",
     "top-center",
@@ -24,7 +26,7 @@ SLOTS = (
     "bottom-center",
     "bottom-right",
 )
-KINDS = ("counter", "timer", "poll", "goal", "note", "trades")
+KINDS = ("counter", "timer", "poll", "goal", "note", "trades", "custom")
 DEFAULT_SLOT = {
     "counter": "top-left",
     "timer": "top-center",
@@ -32,6 +34,7 @@ DEFAULT_SLOT = {
     "goal": "bottom-center",
     "note": "bottom-right",
     "trades": "top-right",
+    "custom": "top-left",
 }
 MAX_UNDO = 50
 MAX_LOG = 100
@@ -107,11 +110,13 @@ def trade_label(trade: dict[str, Any]) -> str:
 
 
 class Store:
-    def __init__(self, path: Path | None = None) -> None:
+    def __init__(self, path: Path | None = None, library: Library | None = None) -> None:
         self.path = path
+        self.library = library or Library()
         self.widgets: dict[str, dict[str, Any]] = {}
         self._undo: list[dict[str, Any]] = []
         self.log: deque[dict[str, Any]] = deque(maxlen=MAX_LOG)
+        self._deleted_design: dict[str, Any] | None = None
         self._load()
 
     # ---- saving and loading -------------------------------------------------
@@ -141,17 +146,27 @@ class Store:
 
     # ---- views --------------------------------------------------------------
 
+    def _with_design(self, widget: dict[str, Any]) -> dict[str, Any]:
+        """Custom widgets are sent to the pages together with their saved design."""
+        if widget["kind"] != "custom":
+            return widget
+        design = self.library.items.get(widget["template"], {})
+        return {**widget, "html": design.get("html", ""), "data_notes": design.get("data_notes", "")}
+
     def overlay_view(self) -> dict[str, Any]:
         """What the stream sees: visible widgets only, nothing private."""
         return {
             "type": "state",
-            "widgets": [w for w in self.widgets.values() if w.get("visible", True)],
+            "widgets": [
+                self._with_design(w) for w in self.widgets.values() if w.get("visible", True)
+            ],
         }
 
     def panel_view(self) -> dict[str, Any]:
         return {
             "type": "state",
-            "widgets": list(self.widgets.values()),
+            "widgets": [{k: v for k, v in self._with_design(w).items() if k != "html"} for w in self.widgets.values()],
+            "saved": self.library.view(),
             "log": list(self.log),
             "undo": self._undo[-1]["label"] if self._undo else None,
             "slots": list(SLOTS),
@@ -182,7 +197,10 @@ class Store:
         except (KeyError, TypeError, ValueError, AttributeError):
             self.widgets = before
             raise ActionError("That request was not understood.") from None
-        self.push_undo({"label": did, "widgets": before})
+        entry = {"label": did, "widgets": before}
+        if self._deleted_design:
+            entry["design"], self._deleted_design = self._deleted_design, None
+        self.push_undo(entry)
         self._save()
         return did
 
@@ -203,6 +221,9 @@ class Store:
             "trade.close": self._trade_close,
             "trade.remove": self._trade_remove,
             "trades.settings": self._trades_settings,
+            "custom.show": self._custom_show,
+            "custom.data": self._custom_data,
+            "custom.forget": self._custom_forget,
         }
 
     # ---- undo ---------------------------------------------------------------
@@ -218,7 +239,9 @@ class Store:
             raise ActionError("Nothing to undo.")
         return self._undo.pop()
 
-    def restore(self, widgets: dict[str, dict[str, Any]]) -> None:
+    def restore(self, widgets: dict[str, dict[str, Any]], design: dict[str, Any] | None = None) -> None:
+        if design:
+            self.library.save(design)
         self.widgets = widgets
         self._save()
 
@@ -265,7 +288,7 @@ class Store:
 
     def _create(self, action: dict[str, Any]) -> str:
         kind = action.get("kind")
-        if kind not in KINDS or kind == "trades":
+        if kind not in KINDS or kind in ("trades", "custom"):
             raise ActionError("Unknown kind of widget.")
         title = _clean_text(action.get("title"))
         if not title:
@@ -585,3 +608,53 @@ class Store:
         tracker = self._tracker(create=True)
         tracker["show_dollars"] = bool(action.get("show_dollars"))
         return "Trades now show " + ("dollars and percent" if tracker["show_dollars"] else "percent only")
+
+    # ---- custom widgets (designs Claude made, shown in a locked frame) -------
+
+    def _custom_show(self, action: dict[str, Any]) -> str:
+        design = self.library.find(action.get("template"))
+        if design is None:
+            raise ActionError(f"There is no saved widget called “{action.get('template')}”.")
+        for widget in self.widgets.values():
+            if widget["kind"] == "custom" and widget["template"] == design["id"]:
+                widget["visible"] = True
+                if action.get("fresh"):
+                    widget["data"] = copy.deepcopy(design.get("default_data") or {})
+                return f"Showing “{widget['title']}”"
+        title = _clean_text(action.get("title") or design["name"])
+        widget = {
+            "id": self._new_id(title),
+            "kind": "custom",
+            "title": title,
+            "slot": self._slot(action.get("slot") or DEFAULT_SLOT["custom"]),
+            "visible": True,
+            "template": design["id"],
+            "data": copy.deepcopy(design.get("default_data") or {}),
+        }
+        self.widgets[widget["id"]] = widget
+        return f"Added “{title}”"
+
+    def _custom_data(self, action: dict[str, Any]) -> str:
+        widget = self._widget(action, "custom")
+        changes = action.get("data")
+        if not isinstance(changes, dict) or not changes:
+            raise ActionError("Nothing to change.")
+        merged = {**widget["data"], **changes}
+        try:
+            size = len(json.dumps(merged, allow_nan=False))
+        except (TypeError, ValueError):
+            raise ActionError("That data can't be shown.") from None
+        if size > MAX_DATA:
+            raise ActionError("That is too much data for one widget.")
+        widget["data"] = merged
+        shown = ", ".join(f"{k} = {json.dumps(v)[:40]}" for k, v in list(changes.items())[:4])
+        return f"“{widget['title']}”: {shown}"
+
+    def _custom_forget(self, action: dict[str, Any]) -> str:
+        design = self.library.find(action.get("template"))
+        if design is None:
+            raise ActionError("That saved widget no longer exists.")
+        self._deleted_design = self.library.delete(design["id"])
+        for key in [k for k, w in self.widgets.items() if w["kind"] == "custom" and w["template"] == design["id"]]:
+            del self.widgets[key]
+        return f"Deleted saved widget “{design['name']}”"

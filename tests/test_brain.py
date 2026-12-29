@@ -17,8 +17,8 @@ def reply(*blocks, stop="tool_use"):
               usage=NS(input_tokens=3000, output_tokens=200))
 
 
-def tool(name, **args):
-    return NS(type="tool_use", id=f"tu_{name}", name=name, input=args)
+def tool(tool_name, /, **args):
+    return NS(type="tool_use", id=f"tu_{tool_name}", name=tool_name, input=args)
 
 
 def text(value):
@@ -212,3 +212,97 @@ def test_no_trackers_means_nothing_is_sent():
     core.store.apply({"type": "counter.watch", "id": "blame", "watch": ""})
     run(b.overheard("my team is terrible"))
     assert b.client.calls == [] and not core.store.watched()
+
+
+def design_reply(html="<div class='box'><div class='title'>Streak</div><b id=n></b></div><script>function render(d){document.getElementById('n').textContent=d.streak}</script>",
+                 data='{"streak": 0}', stop="end_turn"):
+    import json as _json
+    body = _json.dumps({"html": html, "default_data_json": data, "data_notes": "streak is the current win streak; add one per win, reset to 0 on a loss."})
+    return NS(content=[NS(type="thinking", thinking=""), text(body)], stop_reason=stop, model="claude-opus-5-6",
+              usage=NS(input_tokens=1000, output_tokens=4000))
+
+
+class FakeClaudeWithDesigner(FakeClaude):
+    """Fast-model replies come from `script`; design requests come from `designs`."""
+
+    def __init__(self, script, designs):
+        super().__init__(*script)
+        self.designs = list(designs)
+        self.design_calls = []
+        self.beta = NS(messages=NS(create=self._design))
+
+    def with_options(self, **kwargs):
+        self.options = kwargs
+        return self
+
+    async def _design(self, **kwargs):
+        self.design_calls.append(kwargs)
+        item = self.designs.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def design_rig(script, designs, tmp_path):
+    from producer.library import Library
+    core = Core(Store(tmp_path / "state.json", Library(tmp_path / "widgets")), ObsClient(port=1))
+    b = Brain(core)
+    b.client, b.problem = FakeClaudeWithDesigner(script, designs), None
+    return b, core
+
+
+def test_new_widget_is_designed_saved_shown_and_reused(tmp_path):
+    b, core = design_rig(
+        [reply(tool("custom_widget_create", name="Win Streak", description="Shows my current win streak with a flame")),
+         reply(tool("custom_widget_update", widget="Win Streak", data={"streak": 3})),
+         reply(tool("widget_remove", widget="Win Streak")),
+         reply(tool("custom_widget_show", name="win streak"))],
+        [design_reply()], tmp_path)
+    assert run(b.handle("make me a win streak flame thing", "voice")) == "Made a new widget “Win Streak” and saved it"
+    call = b.client.design_calls[0]
+    assert call["model"] == "claude-opus-5-6" and call["fallbacks"] == "default"
+    assert call["output_config"]["format"]["type"] == "json_schema" and b.client.options["timeout"] == 180.0
+    assert 0.08 < b.cost < 0.09                                   # counted at the stronger model's price
+    widget = core.store.find("win streak")
+    assert widget["kind"] == "custom" and widget["data"] == {"streak": 0}
+    assert (tmp_path / "widgets" / "win-streak.json").exists()
+    assert "function render" in core.store.overlay_view()["widgets"][0]["html"]
+    assert "html" not in core.store.panel_view()["widgets"][0]   # the panel never runs designs
+
+    run(b.handle("streak is three", "voice"))
+    assert core.store.find("win streak")["data"] == {"streak": 3}
+    assert "streak is the current win streak" in b.client.calls[1]["messages"][0]["content"]
+    run(b.handle("remove the streak", "voice"))
+    run(b.handle("bring back the win streak", "voice"))
+    assert len(b.client.design_calls) == 1                        # reused, not paid for again
+    assert '"saved_custom_widgets": [{"name": "Win Streak"' in b.client.calls[3]["messages"][0]["content"]
+
+    from producer.library import Library
+    assert Library(tmp_path / "widgets").find("Win Streak")["default_data"] == {"streak": 0}   # survives a restart
+
+
+def test_bad_designs_are_refused_and_nothing_is_shown(tmp_path):
+    for bad in (design_reply(stop="refusal"), design_reply(stop="max_tokens"), design_reply(stop="schema_enforcement_failed"),
+                design_reply(data="not json"), design_reply(data="[1,2]"), design_reply(html="<b>no script</b>"),
+                design_reply(html="<script>function render(){}</script>" + "x" * 70000)):
+        b, core = design_rig([reply(tool("custom_widget_create", name="Thing", description="a thing")), reply(text("Sorry."), stop="end_turn")], [bad], tmp_path)
+        run(b.handle("make a thing", "voice"))
+        assert not core.store.widgets and not core.store.library.items
+
+
+def test_design_falls_back_to_plain_request_if_fallback_option_is_rejected(tmp_path):
+    bad_request = anthropic.BadRequestError("no", response=httpx2.Response(400, request=httpx2.Request("POST", "https://x")), body=None)
+    b, core = design_rig([reply(tool("custom_widget_create", name="Thing", description="a thing")), design_reply()], [bad_request], tmp_path)
+    run(b.handle("make a thing", "voice"))
+    assert core.store.find("thing")["kind"] == "custom" and "fallbacks" not in b.client.calls[1]
+
+
+def test_deleting_a_saved_widget_can_be_undone(tmp_path):
+    b, core = design_rig([reply(tool("custom_widget_create", name="Thing", description="a thing"))], [design_reply()], tmp_path)
+    run(b.handle("make a thing", "voice"))
+    run(core.run({"type": "custom.forget", "template": "thing"}))
+    assert not core.store.widgets and not core.store.library.items and not (tmp_path / "widgets" / "thing.json").exists()
+    run(core.run({"type": "undo"}))
+    assert core.store.find("thing") and (tmp_path / "widgets" / "thing.json").exists()
+    with pytest.raises(Exception):
+        core.store.apply({"type": "custom.data", "id": "thing", "data": {"big": "x" * 5000}})

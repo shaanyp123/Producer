@@ -188,6 +188,106 @@
     },
   };
 
+  // ---- Custom widgets: designs made on request, shown in a locked frame ----
+  //
+  // The frame has no network, no sound, no storage and no way to reach this
+  // page, the control panel or the PC. It receives its own data and nothing
+  // else, and the only thing it can tell this page is how big it wants to be.
+
+  const FRAME_POLICY =
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+    "img-src data:; font-src data:; media-src 'none'; connect-src 'none'; " +
+    "frame-src 'none'; form-action 'none'; base-uri 'none'";
+
+  const FRAME_STYLE = `
+    :root { --black:#050a06; --green-deep:#0b2413; --green-edge:#1f6b36; --green:#39ff6a; --red:#ff3b4e; --white:#f2fff5; }
+    * { box-sizing: border-box; }
+    html, body { margin:0; background:transparent; overflow:hidden; color:var(--white);
+      font-family:"Segoe UI","Arial Black",Arial,sans-serif; font-weight:900; }
+    #root { display:inline-block; padding:0 10px 14px 0; }
+    .box { background:linear-gradient(160deg,var(--green-deep),var(--black) 70%); border:3px solid var(--green-edge);
+      border-left:8px solid var(--green); border-radius:10px; padding:12px 22px 14px; box-shadow:0 6px 12px rgba(0,0,0,.5); }
+    .title { font-size:22px; letter-spacing:.12em; text-transform:uppercase; color:var(--green); white-space:nowrap; }`;
+
+  // Runs before the design's own code: removes every way to make sound.
+  const FRAME_SILENCE = `
+    for (const name of ["AudioContext","webkitAudioContext","OfflineAudioContext","Audio","speechSynthesis","SpeechSynthesisUtterance"]) {
+      try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
+    }`;
+
+  // Runs after the design's code: passes data in, reports the size out.
+  const FRAME_BRIDGE = `
+    addEventListener("message", (event) => {
+      if (event.source !== parent || !event.data || event.data.type !== "data") return;
+      try { if (typeof render === "function") render(event.data.data); } catch (e) {}
+      report();
+    });
+    const root = document.getElementById("root");
+    function report() {
+      const box = root.getBoundingClientRect();
+      parent.postMessage({ type: "size", width: Math.ceil(box.width), height: Math.ceil(box.height) }, "*");
+    }
+    new ResizeObserver(report).observe(root);
+    parent.postMessage({ type: "ready" }, "*");`;
+
+  function frameDocument(html) {
+    // A design can't close our script tags early and break out of its slot.
+    const safe = String(html).replace(/<\/(html|body|head)>/gi, "");
+    return (
+      '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+      '<meta http-equiv="Content-Security-Policy" content="' + FRAME_POLICY + '">' +
+      "<style>" + FRAME_STYLE + "</style><script>" + FRAME_SILENCE + "<\/script></head><body>" +
+      '<div id="root">' + safe + "</div><script>" + FRAME_BRIDGE + "<\/script></body></html>"
+    );
+  }
+
+  const frames = new Map(); // iframe window -> { frame, data }
+
+  addEventListener("message", (event) => {
+    const entry = frames.get(event.source);
+    if (!entry || !event.data) return; // only our own frames, and only two kinds of message
+    if (event.data.type === "ready") {
+      entry.ready = true;
+      event.source.postMessage({ type: "data", data: entry.data }, "*");
+    } else if (event.data.type === "size") {
+      const width = Math.max(40, Math.min(760, Number(event.data.width) || 0));
+      const height = Math.max(30, Math.min(560, Number(event.data.height) || 0));
+      entry.frame.style.width = width + "px";
+      entry.frame.style.height = height + "px";
+    }
+  });
+
+  renderers.custom = {
+    build(node) {
+      node.classList.add("widget-bare");
+    },
+    update(node, widget) {
+      let frame = node.querySelector("iframe");
+      if (!frame || node._html !== widget.html) {
+        if (frame) {
+          frames.delete(frame.contentWindow);
+          frame.remove();
+        }
+        frame = document.createElement("iframe");
+        frame.setAttribute("sandbox", "allow-scripts"); // scripts only: no same-origin, forms, popups or downloads
+        frame.setAttribute("allow", "autoplay 'none'; microphone 'none'; camera 'none'");
+        frame.setAttribute("referrerpolicy", "no-referrer");
+        frame.title = widget.title;
+        frame.srcdoc = frameDocument(widget.html);
+        node._html = widget.html;
+        node.append(frame);
+        frames.set(frame.contentWindow, { frame, data: widget.data, ready: false });
+      }
+      const entry = frames.get(frame.contentWindow);
+      entry.data = widget.data;
+      if (entry.ready) frame.contentWindow.postMessage({ type: "data", data: widget.data }, "*");
+    },
+    remove(node) {
+      const frame = node.querySelector("iframe");
+      if (frame) frames.delete(frame.contentWindow);
+    },
+  };
+
   function render(widgets) {
     const seen = new Set();
     for (const widget of widgets) {
@@ -198,6 +298,7 @@
       if (!node) {
         node = el("div", "widget widget-" + widget.kind);
         renderer.build(node);
+        node._remove = renderer.remove;
         shown.set(widget.id, node);
       }
       const slot = document.querySelector('.slot[data-slot="' + widget.slot + '"]');
@@ -207,6 +308,7 @@
     for (const [id, node] of shown) {
       if (seen.has(id)) continue;
       shown.delete(id);
+      if (node._remove) node._remove(node);
       node.classList.add("leaving");
       setTimeout(() => node.remove(), 320);
     }

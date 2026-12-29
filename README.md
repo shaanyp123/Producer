@@ -1,7 +1,7 @@
 # Producer
 
 An AI stream producer that runs on your Windows PC next to OBS.
-It is being built in steps. **So far: the overlay with six kinds of widget, OBS control, and push-to-talk or typed requests.**
+It is being built in steps. **So far: the overlay with six kinds of widget plus custom ones made on request, OBS control, push-to-talk or typed requests, and background trackers.**
 
 ## What you need
 
@@ -102,6 +102,20 @@ Producer puts up a counter and, from then on, listens in the background and adds
 - A wrong count is fixed with **Undo** or the minus button.
 - Producer can only hear you; it can't see the game. It counts a remark only when it's clear who or what you mean ("our carry is useless" counts toward a teammate tracker, a bare "that guy sucks" does not). If a tracker counts the wrong things, tell it: "the blame tracker should only count my own team, not the enemy."
 - It uses more of your processor than push-to-talk, because it transcribes everything you say. If the game stutters, switch it off.
+
+## Brand-new widgets
+
+If you ask for something none of the built-in widgets can do, Producer designs a new one, shows it, and saves it.
+
+- "Make me a win streak widget with a flame that gets bigger"
+- "I want a scoreboard for me versus chat"
+- "Give me a mood meter from tilted to zen"
+
+It takes up to a minute and costs roughly 10 to 20 cents, once. After that it's in **Saved custom widgets** in the control panel, and showing it again ("bring back the win streak") is instant and free. Update it by voice like anything else ("streak is three").
+
+- If you don't like how one came out, say **undo** and ask again with more detail.
+- **Delete** in Saved custom widgets removes one for good (Undo brings it back).
+- Custom widgets run in a locked frame on the overlay: no internet, no sound, no files, and no way to reach the control panel, OBS or your PC. They receive their own numbers and nothing else.
 
 ## Updating to a newer version
 

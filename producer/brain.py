@@ -18,6 +18,7 @@ from typing import Any
 import anthropic
 
 from .core import Core
+from .designer import design_widget
 from .state import SLOTS, ActionError
 
 FAST_MODEL = "claude-haiku-5-5"
@@ -50,6 +51,10 @@ including who it must be about and what should not count if that is easy to conf
 blames or insults their own teammates; remarks about opponents do not count"). If they later say it is \
 counting the wrong things, update it with counter_listen. Use listen_for only for that; an ordinary \
 counter has none.
+- If no built-in widget (counter, timer, poll, goal, note, trades) can do what they ask, first look in \
+saved_custom_widgets for one that fits and show it with custom_widget_show. Otherwise make a new one with \
+custom_widget_create and a full description. Change what a custom widget shows with custom_widget_update, \
+following its data_notes.
 - Trades are only what the streamer tells you. A percent or dollar result is worked out for you from entry \
 and exit prices; never estimate one. Options prices are per share (the premium).
 - Starting or stopping the stream is never done by you: obs_request_stream only asks the streamer to \
@@ -114,6 +119,12 @@ TOOLS = [
     _tool("widget_change", "Rename, move, hide or show any widget, or change a note's text.",
           {"widget": _S, "new_title": _S, "position": _POSITION, "visible": _B, "text": _S}, ["widget"]),
     _tool("widget_remove", "Take a widget off the overlay for good.", {"widget": _S}, ["widget"]),
+    _tool("custom_widget_create", "Design a brand-new kind of widget when no built-in one fits. Slow (up to a minute) and costs more, so only use it when needed. It is saved for reuse and shown at once.",
+          {"name": {**_S, "description": "Short name, 1-3 words."}, "description": {**_S, "description": "Everything the designer needs: what it shows, how it should look and behave, starting values."}}, ["name", "description"]),
+    _tool("custom_widget_show", "Show a saved custom widget on the overlay.",
+          {"name": _S, "position": _POSITION, "fresh_start": {**_B, "description": "Reset its data to the starting values."}}, ["name"]),
+    _tool("custom_widget_update", "Change what a custom widget shows. data holds only the keys to change, following the widget's data_notes.",
+          {"widget": _S, "data": {"type": "object"}}, ["widget", "data"]),
     _tool("obs_switch_scene", "Switch OBS to a scene.", {"scene": _S}, ["scene"]),
     _tool("obs_set_source_visible", "Show or hide a source in the current OBS scene.", {"source": _S, "visible": _B}, ["source", "visible"]),
     _tool("obs_set_muted", "Mute or unmute an OBS audio input.", {"input": _S, "muted": _B}, ["input", "muted"]),
@@ -165,6 +176,10 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "widget.update", "id": g("widget"), "title": g("new_title"), "slot": g("position"), "visible": g("visible"), "text": g("text")}
     if name == "widget_remove":
         return {"type": "widget.remove", "id": g("widget")}
+    if name == "custom_widget_show":
+        return {"type": "custom.show", "template": g("name"), "slot": g("position"), "fresh": g("fresh_start")}
+    if name == "custom_widget_update":
+        return {"type": "custom.data", "id": g("widget"), "data": g("data")}
     if name == "obs_switch_scene":
         return {"type": "obs.scene", "scene": g("scene")}
     if name == "obs_set_source_visible":
@@ -177,6 +192,8 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "obs.stream", "active": g("live")}
     if name == "undo":
         return {"type": "undo"}
+    if name == "custom_widget_create":
+        return {"type": "custom.create"}  # handled by the brain itself, not as a plain action
     raise ActionError(f"Unknown tool {name}.")
 
 
@@ -198,6 +215,8 @@ def _summary(widget: dict[str, Any]) -> dict[str, Any]:
         out.update(current=widget["current"], target=widget["target"])
     elif kind == "note":
         out["text"] = widget["text"]
+    elif kind == "custom":
+        out.update(data=widget.get("data"), data_notes=widget.get("data_notes", ""))
     elif kind == "trades":
         out["open_trades"] = [f"{t['label']} @ {t['entry']:g}" for t in widget["trades"] if t["exit"] is None]
         out["record"] = f"{widget['wins']}W-{widget['losses']}L"
@@ -242,6 +261,7 @@ class Brain:
         self.client: anthropic.AsyncAnthropic | None = None
         self.problem: str | None = None
         self.busy = False
+        self.designing: str | None = None
         self.cost = 0.0
         self.requests = 0
         self._earlier: deque[str] = deque(maxlen=4)
@@ -262,6 +282,7 @@ class Brain:
             "has_key": self.client is not None,
             "problem": self.problem,
             "busy": self.busy,
+            "designing": self.designing,
             "cost": round(self.cost, 4),
             "requests": self.requests,
         }
@@ -289,7 +310,11 @@ class Brain:
 
     def _context(self) -> str:
         obs = self.core.obs
-        state: dict[str, Any] = {"widgets": [_summary(w) for w in self.core.store.widgets.values()]}
+        store = self.core.store
+        state: dict[str, Any] = {
+            "widgets": [_summary(store._with_design(w)) for w in store.widgets.values()],
+            "saved_custom_widgets": [{"name": d["name"], "what": d["description"][:120]} for d in store.library.view()],
+        }
         if obs.connected:
             state["obs"] = {
                 "scenes": obs.scenes,
@@ -327,7 +352,11 @@ class Brain:
                 if block.type != "tool_use":
                     continue
                 try:
-                    line = await self.core.execute(tool_to_action(block.name, dict(block.input or {})))
+                    args = dict(block.input or {})
+                    if block.name == "custom_widget_create":
+                        line = await self._design(args)
+                    else:
+                        line = await self.core.execute(tool_to_action(block.name, args))
                     done.append(line)
                     results.append({"type": "tool_result", "tool_use_id": block.id, "content": line})
                 except ActionError as err:
@@ -341,6 +370,23 @@ class Brain:
             messages.append({"role": "user", "content": results})
             await self.core.notify()
         return "; ".join(done + [f"Couldn't finish: {last_error}"])
+
+    async def _design(self, args: dict[str, Any]) -> str:
+        """Have the stronger model design a new widget, save it, and put it on the overlay."""
+        name = re.sub(r"\s+", " ", str(args.get("name") or "")).strip()[:40]
+        description = str(args.get("description") or "").strip()[:1500]
+        if not name or not description:
+            raise ActionError("A new widget needs a name and a description.")
+        self.designing = name
+        await self.core.notify()
+        try:
+            design, response = await design_widget(self.client, name, description)
+        finally:
+            self.designing = None
+        self._count(response)
+        saved = self.core.store.library.save(design)
+        await self.core.execute({"type": "custom.show", "template": saved["id"], "fresh": True})
+        return f"Made a new widget “{name}” and saved it"
 
     async def _create(self, messages: list[dict[str, Any]]):
         try:
@@ -374,7 +420,8 @@ class Brain:
         return response
 
     def _count(self, response) -> None:
-        price_in, price_out = PRICES.get(response.model, PRICES[FAST_MODEL])
+        # An unrecognised model is counted at the dearer rate, so the total never reads low.
+        price_in, price_out = PRICES.get(response.model, PRICES["claude-opus-5-6"])
         usage = response.usage
         tokens_in = (
             usage.input_tokens

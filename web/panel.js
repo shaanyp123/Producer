@@ -149,6 +149,9 @@
     note(rows, w) {
       rows.append(el("span", "summary", w.text));
     },
+    custom(rows, w) {
+      rows.append(el("span", "summary", "Custom widget · " + JSON.stringify(w.data).slice(0, 120)));
+    },
     trades(rows, w) {
       const open = w.trades.filter((t) => t.pct === null).map((t) => t.label);
       rows.append(
@@ -213,6 +216,27 @@
       }
     }
     $("empty").hidden = widgets.length > 0;
+  }
+
+  function renderSaved(saved) {
+    $("saved-section").hidden = saved.length === 0;
+    $("saved").replaceChildren(
+      ...saved.map((item) => {
+        const row = el("div", "item-row");
+        const name = el("span", "summary", item.name);
+        name.title = item.description;
+        row.append(
+          name,
+          button("Show", "", "Show " + item.name + " on the overlay", () =>
+            send({ type: "custom.show", template: item.id })
+          ),
+          button("Delete", "danger", "Delete the saved widget " + item.name, () =>
+            send({ type: "custom.forget", template: item.id })
+          )
+        );
+        return row;
+      })
+    );
   }
 
   function renderLog(entries) {
@@ -319,6 +343,7 @@
     let status = "";
     if (capturing) status = "Press the key you want to use now (Esc cancels)…";
     else if (VOICE_STATES[voice.state]) status = VOICE_STATES[voice.state];
+    else if (brain.designing) status = "Designing “" + brain.designing + "”… this can take up to a minute.";
     else if (brain.busy) status = "Thinking…";
     else if (!voice.ready) status = "Voice isn't ready yet. You can type requests below.";
     else if (!voice.talk_key_set) status = "Pick a talk key below, or type a request.";
@@ -355,6 +380,7 @@
     slots = state.slots;
     fillSlots($("new-slot"));
     renderWidgets(state.widgets);
+    renderSaved(state.saved || []);
     renderLog(state.log);
     $("undo").disabled = !state.undo;
     $("undo").title = state.undo ? "Undo: " + state.undo : "Nothing to undo";

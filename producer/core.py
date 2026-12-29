@@ -83,7 +83,7 @@ class Core:
     async def _undo(self) -> str:
         entry = self.store.pop_undo()
         if "widgets" in entry:
-            self.store.restore(entry["widgets"])
+            self.store.restore(entry["widgets"], entry.get("design"))
         else:
             try:
                 await self._obs(entry["obs"], remember=False)

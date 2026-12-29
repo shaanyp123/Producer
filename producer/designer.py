@@ -1,0 +1,111 @@
+"""Asks the stronger Claude model to design a brand-new overlay widget.
+
+The result is a small piece of HTML that the overlay shows inside a locked
+frame: no network, no files, no sound, no access to the rest of the page.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import anthropic
+
+from .library import MAX_DATA, MAX_HTML
+from .state import ActionError
+
+DESIGN_MODEL = "claude-opus-5-6"
+
+DESIGN_SYSTEM = """You design one small on-screen widget for a live streamer's overlay. It is shown on top of \
+their stream at 1920x1080, inside a locked frame.
+
+What you write
+- `html`: an HTML fragment (no <html>, <head> or <body>) with inline <style> and <script>. It is placed inside \
+<div id="root"> on a transparent page.
+- Your script must define a global `function render(data)`. It is called once at the start and again every time \
+the data changes, always with the complete data object. Build the DOM once and update it in render. Use \
+textContent, never innerHTML with data values.
+- `default_data_json`: the starting data, as a JSON object in a string.
+- `data_notes`: one or two plain sentences explaining every key in the data and how it should change, written \
+for the assistant that will update the data later from the streamer's spoken requests ("add one", "set the \
+score to 3-1"). Keep the data shape simple: a flat object of numbers, short strings, booleans, or short arrays.
+
+The locked frame
+- No network at all: no external scripts, fonts, images or requests. Images only as inline SVG or data: URLs.
+- No sound of any kind. No storage, no popups, no forms, no links.
+- You may use timers and CSS animation for things that move on their own (clocks, tickers). Keep motion subtle.
+
+Look and feel (already loaded for you)
+- Colors as CSS variables: --black, --green-deep, --green-edge, --green (bright green accent), --red (bright red \
+accent), --white. Dark green and black, with bright green and red accents.
+- The page font is a heavy bold sans-serif. Wrap the widget in <div class="box"> for the standard panel (dark \
+gradient, green left edge). Use <div class="title"> for a small uppercase heading.
+- It must be readable on a 1080p stream at a glance: headline numbers 48-68px, other text at least 20px. Stay \
+within 700x500 pixels and let the content set the size.
+- Never show account balances, keys, or anything private.
+
+Make it look finished and deliberate, and make sure it works the first time: it goes live as soon as you answer."""
+
+DESIGN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "html": {"type": "string"},
+        "default_data_json": {"type": "string"},
+        "data_notes": {"type": "string"},
+    },
+    "required": ["html", "default_data_json", "data_notes"],
+    "additionalProperties": False,
+}
+
+
+async def design_widget(client: anthropic.AsyncAnthropic, name: str, description: str) -> tuple[dict[str, Any], Any]:
+    """Returns (design, api_response). Raises ActionError with a plain message on failure."""
+    request: dict[str, Any] = dict(
+        model=DESIGN_MODEL,
+        max_tokens=16000,
+        system=DESIGN_SYSTEM,
+        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": DESIGN_SCHEMA}},
+        messages=[{
+            "role": "user",
+            "content": f"Widget name: {name}\n\nWhat the streamer asked for: {description}",
+        }],
+    )
+    slow = client.with_options(timeout=180.0, max_retries=1)
+    try:
+        try:
+            # If the model declines, let Anthropic retry on its default fallback model.
+            response = await slow.beta.messages.create(
+                **request, betas=["server-side-fallback-2026-07-01"], fallbacks="default"
+            )
+        except (anthropic.BadRequestError, TypeError):
+            response = await slow.messages.create(**request)
+    except anthropic.AuthenticationError:
+        raise ActionError("Anthropic did not accept the API key.") from None
+    except anthropic.APIConnectionError:
+        raise ActionError("Can't reach Claude to design a new widget right now.") from None
+    except anthropic.APIStatusError:
+        raise ActionError("Claude couldn't design that widget right now. Try again in a moment.") from None
+
+    if response.stop_reason == "refusal":
+        raise ActionError("Claude declined to make that widget.")
+    if response.stop_reason != "end_turn":
+        raise ActionError("The new widget didn't come out right. Try asking again.")
+    try:
+        text = next(b.text for b in reversed(response.content) if b.type == "text")
+        raw = json.loads(text)
+        html, notes = raw["html"], raw["data_notes"]
+        data = json.loads(raw["default_data_json"])
+    except (StopIteration, KeyError, ValueError, TypeError):
+        raise ActionError("The new widget didn't come out right. Try asking again.") from None
+    if not isinstance(html, str) or not isinstance(data, dict) or "render" not in html:
+        raise ActionError("The new widget didn't come out right. Try asking again.")
+    if len(html) > MAX_HTML or len(json.dumps(data)) > MAX_DATA:
+        raise ActionError("The new widget came out too big. Try asking for something simpler.")
+    design = {
+        "name": name,
+        "description": description,
+        "html": html,
+        "default_data": data,
+        "data_notes": str(notes)[:600],
+    }
+    return design, response

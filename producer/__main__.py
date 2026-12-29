@@ -11,6 +11,7 @@ import uvicorn
 
 from .config import Config
 from .core import Core
+from .library import Library
 from .obs import ObsClient
 from .server import create_app
 from .settings import load_env
@@ -30,7 +31,7 @@ def main() -> None:
     env_path = ROOT / ".env"
     load_env(env_path)
     port = env_int("PRODUCER_PORT", 4747)
-    store = Store(ROOT / "data" / "state.json")
+    store = Store(ROOT / "data" / "state.json", Library(ROOT / "data" / "widgets"))
     store.add_log("Producer started", source="system")
     obs = ObsClient(
         password=os.environ.get("OBS_WEBSOCKET_PASSWORD", ""),
