@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Producer control panel</title>
+<link rel="stylesheet" href="/static/panel.css">
+</head>
+<body>
+<header>
+  <h1>PRODUCER</h1>
+  <span id="status" class="status off">Connecting…</span>
+  <button id="undo" class="btn" disabled>Undo</button>
+</header>
+
+<p id="error" class="error" role="alert" hidden></p>
+
+<section>
+  <h2>On the overlay</h2>
+  <div id="widgets"></div>
+  <p id="empty" class="hint">Nothing yet. Add a counter below.</p>
+</section>
+
+<section>
+  <h2>Add a counter</h2>
+  <form id="add-counter">
+    <label>Name
+      <input id="new-title" maxlength="40" placeholder="Deaths" required>
+    </label>
+    <label>Parts <span class="hint">(optional, separate with commas)</span>
+      <input id="new-items" maxlength="120" placeholder="W, L">
+    </label>
+    <label>Position
+      <select id="new-slot"></select>
+    </label>
+    <button class="btn primary">Add counter</button>
+  </form>
+</section>
+
+<section>
+  <h2>Activity</h2>
+  <ol id="log"></ol>
+</section>
+
+<script src="/static/panel.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# Secrets and personal data never go into git
+.env
+data/
+# Local Python files
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

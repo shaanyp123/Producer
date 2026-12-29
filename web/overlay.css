@@ -1,0 +1,93 @@
+/* Producer overlay. Transparent page, sized for a 1920x1080 OBS Browser Source. */
+:root {
+  --black: #050a06;
+  --green-deep: #0b2413;
+  --green-edge: #1f6b36;
+  --green: #39ff6a;
+  --red: #ff3b4e;
+  --white: #f2fff5;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: "Segoe UI", "Arial Black", Arial, sans-serif;
+  font-weight: 900;
+  color: var(--white);
+}
+
+#stage { position: absolute; inset: 0; }
+
+.slot {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px;
+  max-width: 40%;
+}
+.slot[data-slot^="top"] { top: 0; }
+.slot[data-slot^="bottom"] { bottom: 0; flex-direction: column-reverse; }
+.slot[data-slot$="left"] { left: 0; align-items: flex-start; }
+.slot[data-slot$="right"] { right: 0; align-items: flex-end; }
+.slot[data-slot$="center"] { left: 50%; transform: translateX(-50%); align-items: center; }
+
+.widget {
+  background: linear-gradient(160deg, var(--green-deep), var(--black) 70%);
+  border: 3px solid var(--green-edge);
+  border-left: 8px solid var(--green);
+  border-radius: 10px;
+  padding: 12px 22px 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  animation: widget-in 0.35s ease-out;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.widget.leaving { opacity: 0; transform: translateY(-12px) scale(0.96); }
+
+@keyframes widget-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+.widget-title {
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--green);
+  white-space: nowrap;
+}
+
+/* Counter */
+.counter-items { display: flex; align-items: flex-end; gap: 28px; }
+.counter-item { display: flex; flex-direction: column; align-items: center; }
+.counter-value {
+  font-size: 68px;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.7);
+}
+.counter-label {
+  font-size: 18px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--white);
+  opacity: 0.85;
+}
+.counter-value.up { animation: bump-up 0.45s ease-out; }
+.counter-value.down { animation: bump-down 0.45s ease-out; }
+
+@keyframes bump-up {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.3); color: var(--green); }
+  100% { transform: scale(1); }
+}
+@keyframes bump-down {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.3); color: var(--red); }
+  100% { transform: scale(1); }
+}
