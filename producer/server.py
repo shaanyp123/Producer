@@ -33,6 +33,7 @@ class Hub:
 
     def __init__(self, core: Core) -> None:
         self.core = core
+        self.voice: Voice | None = None
         self.overlays: set[WebSocket] = set()
         self.panels: set[WebSocket] = set()
 
@@ -44,6 +45,11 @@ class Hub:
                 sockets.discard(ws)
 
     async def broadcast(self) -> None:
+        if self.voice is not None:
+            # Background listening is on only while a tracker exists and the switch is on.
+            self.voice.background_on = bool(
+                self.voice.config["always_listen"] and self.core.store.watched()
+            )
         await self._send_all(self.overlays, self.core.store.overlay_view())
         await self._send_all(self.panels, self.core.panel_view())
 
@@ -81,7 +87,8 @@ def create_app(
         names = core.obs.scenes + [w["title"] for w in store.widgets.values()]
         return "Stream producer commands. " + ", ".join(names[:30])
 
-    voice = Voice(config or Config(), heard, key_action, hub.broadcast, speech_hints)
+    voice = Voice(config or Config(), heard, key_action, hub.broadcast, speech_hints, brain.overheard)
+    hub.voice = voice
     core.panel_extras["voice"] = voice.view
     app_state = {"brain": brain, "voice": voice}
 
@@ -211,6 +218,8 @@ def create_app(
                 voice.cancel_capture()
             elif op == "clear_counter_key":
                 voice.clear_counter_key(str(body.get("key")))
+            elif op == "always_listen":
+                voice.config.set("always_listen", bool(body.get("on")))
             elif op == "microphone":
                 name = body.get("name")
                 voice.config.set("microphone", name if isinstance(name, str) and name else None)

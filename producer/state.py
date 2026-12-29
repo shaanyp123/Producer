@@ -37,6 +37,7 @@ MAX_UNDO = 50
 MAX_LOG = 100
 MAX_TITLE = 40
 MAX_NOTE = 200
+MAX_WATCH = 160
 MAX_ITEMS = 6
 MAX_TRADES = 50
 MAX_TIMER = 24 * 3600
@@ -192,6 +193,7 @@ class Store:
             "widget.remove": self._remove,
             "counter.add": self._counter_add,
             "counter.set": self._counter_set,
+            "counter.watch": self._counter_watch,
             "timer.control": self._timer_control,
             "poll.vote": self._poll_vote,
             "poll.open": self._poll_open,
@@ -285,6 +287,9 @@ class Store:
         widget["items"] = [{"label": label, "value": 0} for label in labels] or [
             {"label": "", "value": 0}
         ]
+        # If set, background listening adds one whenever the streamer says
+        # something matching this description.
+        widget["watch"] = _clean_text(action.get("watch"), MAX_WATCH) or None
 
     def _fill_timer(self, widget: dict[str, Any], action: dict[str, Any]) -> None:
         mode = action.get("mode", "down")
@@ -388,6 +393,22 @@ class Store:
         item = self._item(widget, action)
         item["value"] = _to_int(action.get("value"), "Value")
         return f"{self._name(widget, item)} set to {item['value']}"
+
+    def _counter_watch(self, action: dict[str, Any]) -> str:
+        widget = self._widget(action, "counter")
+        watch = _clean_text(action.get("watch"), MAX_WATCH) or None
+        if not watch and not widget.get("watch"):
+            raise ActionError(f"“{widget['title']}” isn't listening for anything.")
+        widget["watch"] = watch
+        if watch:
+            return f"“{widget['title']}” now listens for: {watch}"
+        return f"“{widget['title']}” stopped listening"
+
+    def watched(self) -> dict[str, dict[str, Any]]:
+        """Counters that background listening is allowed to add to."""
+        return {
+            w["id"]: w for w in self.widgets.values() if w["kind"] == "counter" and w.get("watch")
+        }
 
     # ---- timer --------------------------------------------------------------
 

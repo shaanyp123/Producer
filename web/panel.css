@@ -133,6 +133,9 @@ h3 { margin: 12px 0 6px; font-size: 13px; font-weight: 700; color: var(--dim); }
 .confirm .hint { margin-right: auto; }
 
 /* Ask Producer */
+.status.listening { background: #3a1016; color: var(--red); }
+.watch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--green-deep); font-size: 13px; }
+.watch-text { margin-right: auto; color: var(--red); font-weight: 700; overflow-wrap: anywhere; }
 .voice-status { margin: 0 0 10px; font-weight: 700; }
 .voice-status.hot { color: var(--red); }
 form.say { grid-template-columns: 1fr auto; }

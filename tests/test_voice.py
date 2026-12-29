@@ -36,7 +36,7 @@ class Rig:
         v = self.voice
         v._np = np
         v.hotkeys_problem = v.mic_problem = v.model_problem = None
-        v.transcribe = lambda audio: f"{len(audio) / SAMPLE_RATE:.1f}s of audio"
+        v.transcribe = lambda audio, quiet_filter=False: f"{len(audio) / SAMPLE_RATE:.1f}s of audio"
 
     def speak(self, seconds):
         for _ in range(int(seconds * 10)):
@@ -91,4 +91,47 @@ def test_counter_keys_and_esc(tmp_path):
         v._mouse_click(0, 0, NS(name="x2"), True); v._mouse_click(0, 0, NS(name="x2"), False)
         assert rig.config["talk_key"] == "mouse:x2" and rig.config["counter_keys"] == {}
         v.forget_widget(set())
+    asyncio.run(go())
+
+
+def test_background_listening_collects_sentences_only_when_switched_on(tmp_path):
+    async def go():
+        rig = Rig(tmp_path)
+        v = rig.voice
+        v.loop = asyncio.get_running_loop()
+        overheard = []
+
+        async def on_overheard(text):
+            overheard.append(text)
+
+        v.on_overheard = on_overheard
+        v.transcribe = lambda audio, quiet_filter=False: f"heard {len(audio) / SAMPLE_RATE:.1f} seconds"
+
+        def quiet(seconds):
+            for _ in range(int(seconds * 10)):
+                v._audio(np.full((SAMPLE_RATE // 10, 1), 0.001, dtype="float32"), SAMPLE_RATE // 10, None, None)
+
+        rig.speak(3); quiet(1.5)
+        await asyncio.sleep(0.1)
+        assert overheard == [] and v._sentence is None       # no tracker: nothing collected
+
+        v.background_on = True
+        rig.speak(3); quiet(1.5)
+        await asyncio.sleep(0.1)
+        assert len(overheard) == 1                            # one sentence, after the pause
+        rig.speak(0.2); quiet(1.5)                            # a click or cough is ignored
+        await asyncio.sleep(0.1)
+        assert len(overheard) == 1
+
+        rig.config.set("talk_key", "f9")
+        rig.speak(1)                                          # mid-sentence, then the talk key goes down
+        v._key_down(key(name="f9")); rig.speak(1); v._key_up(key(name="f9"))
+        quiet(1.5)
+        await asyncio.sleep(0.2)
+        assert len(overheard) == 1 and len(rig.heard) == 1    # the command is not also counted
+
+        v.background_on = False
+        rig.speak(3); quiet(1.5)
+        await asyncio.sleep(0.1)
+        assert len(overheard) == 1
     asyncio.run(go())

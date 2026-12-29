@@ -166,6 +166,22 @@
     card.querySelector(".toggle").textContent = widget.visible ? "Hide" : "Show";
     fillSlots(card.querySelector("select"), widget.slot);
     const rows = card.querySelector(".items");
+    let watch = card.querySelector(".watch");
+    if (widget.kind === "counter" && widget.watch) {
+      if (!watch) {
+        watch = el("div", "watch");
+        watch.append(
+          el("span", "watch-text"),
+          button("Stop listening", "", "Stop counting this automatically", () =>
+            send({ type: "counter.watch", id: widget.id, watch: "" })
+          )
+        );
+        card.append(watch);
+      }
+      watch.querySelector(".watch-text").textContent = "Listening for: " + widget.watch;
+    } else if (watch) {
+      watch.remove();
+    }
     if (widget.kind === "counter") {
       updateCounter(rows, widget);
     } else if (summaries[widget.kind]) {
@@ -209,7 +225,7 @@
         );
         const text = el("span");
         if (entry.heard) {
-          text.append(el("span", "heard", (entry.source === "typed" ? "Typed: “" : "Heard: “") + entry.heard + "”"));
+          text.append(el("span", "heard", (entry.source === "typed" ? "Typed: “" : entry.source === "listening" ? "Overheard: “" : "Heard: “") + entry.heard + "”"));
         }
         text.append(entry.did);
         row.append(text);
@@ -327,6 +343,8 @@
       mic.value = voice.microphones.includes(voice.microphone) ? voice.microphone : "";
     }
     $("mic-now").textContent = voice.microphone ? "Using: " + voice.microphone : "";
+    $("listening").hidden = !voice.background_on;
+    $("always-listen").textContent = voice.always_listen ? "On — turn off" : "Off — turn on";
     $("cost").textContent =
       "Claude cost since Producer started: $" + brain.cost.toFixed(4) + " (" + brain.requests + " requests)";
   }
@@ -377,6 +395,9 @@
   });
   $("set-talk-key").addEventListener("click", () =>
     post("/api/voice", { op: voiceState.capturing === "talk" ? "cancel" : "set_talk_key" })
+  );
+  $("always-listen").addEventListener("click", () =>
+    post("/api/voice", { op: "always_listen", on: !voiceState.always_listen })
   );
   $("microphone").addEventListener("change", () =>
     post("/api/voice", { op: "microphone", name: $("microphone").value })

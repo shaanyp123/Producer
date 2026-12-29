@@ -85,6 +85,23 @@ The Activity list shows what it heard and what it did. **Undo** reverses the las
 - "Go live" or "end the stream" by voice only raises the Confirm box. It never acts until you click.
 - The cost so far is shown under **Voice settings and cost**.
 
+## Trackers (background listening)
+
+Ask for something to be counted from what you say, for example:
+
+- "Track how many times we blame our teammates"
+- "Count every time I say 'one more game'"
+
+Producer puts up a counter and, from then on, listens in the background and adds one when you say something that matches. You don't hold the talk key for this.
+
+- A red **● Listening** badge shows at the top of the control panel whenever background listening is running.
+- It only runs while at least one tracker exists. Click **Stop listening** on a tracker, or remove it, to end it.
+- **Voice settings and cost → Background listening** turns all of it off with one switch.
+- Background listening can only add to trackers. It can never switch scenes, change widgets or run any other command; those still need your talk key or the panel.
+- Speech is still turned into text on your PC. While a tracker is active, the text of each sentence you say is sent to Claude to judge whether it counts. Audio is never sent and nothing is saved.
+- A wrong count is fixed with **Undo** or the minus button.
+- It uses more of your processor than push-to-talk, because it transcribes everything you say. If the game stutters, switch it off.
+
 ## Updating to a newer version
 
 1. Close the black Producer window.

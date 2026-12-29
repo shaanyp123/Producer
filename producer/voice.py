@@ -1,7 +1,10 @@
 """Push-to-talk: a global hotkey, the microphone, and speech-to-text on this PC.
 
-- Audio is only kept while the talk key is held (plus a split second before,
-  so the first word isn't clipped). Everything else is thrown away at once.
+- For commands, audio is only kept while the talk key is held (plus a split
+  second before, so the first word isn't clipped).
+- Background listening runs only while a tracker exists and the switch is on.
+  It collects one sentence at a time, turns it into text and discards the audio.
+  Otherwise everything the microphone hears is thrown away at once.
 - Speech is turned into text locally. Audio never leaves this PC and is never
   saved to disk.
 - This file only ever opens the microphone. It never plays any sound.
@@ -25,6 +28,10 @@ PRE_ROLL_SECONDS = 0.3
 MIN_SECONDS = 0.35
 MAX_SECONDS = 30
 MOUSE_BUTTONS = ("x1", "x2", "middle")
+SENTENCE_GAP = 0.8   # seconds of quiet that end a sentence in background listening
+SENTENCE_MIN = 0.5   # seconds of actual speech needed to bother transcribing
+SENTENCE_MAX = 15
+MAX_BACKGROUND_JOBS = 2
 SPEECH_MODEL = os.environ.get("PRODUCER_SPEECH_MODEL", "base.en")
 
 
@@ -65,12 +72,19 @@ class Voice:
         on_action: Callable[[dict[str, Any]], Awaitable[Any]],
         on_change: Callable[[], Awaitable[Any]],
         hints: Callable[[], str] = lambda: "",
+        on_overheard: Callable[[str], Awaitable[Any]] | None = None,
     ) -> None:
         self.config = config
         self.on_speech = on_speech
         self.on_action = on_action
         self.on_change = on_change
         self.hints = hints
+        self.on_overheard = on_overheard or (lambda text: asyncio.sleep(0))
+        # True while a tracker exists and the always-listen switch is on.
+        self.background_on = False
+        self._sentence: dict[str, Any] | None = None
+        self._room_noise = 0.003
+        self._background_jobs = 0
         self.loop: asyncio.AbstractEventLoop | None = None
 
         self.state = "idle"  # idle | listening | transcribing
@@ -100,6 +114,8 @@ class Voice:
         keys = self.config["counter_keys"]
         return {
             "state": self.state,
+            "always_listen": bool(self.config["always_listen"]),
+            "background_on": self.background_on,
             "talk_key": key_label(self.config["talk_key"]),
             "talk_key_set": bool(self.config["talk_key"]),
             "capturing": self.capture["what"] if self.capture else None,
@@ -203,26 +219,73 @@ class Voice:
     def _audio(self, indata, frames, time_info, status) -> None:
         """Called by the sound system many times a second with fresh microphone audio."""
         np = self._np
-        self.level = float(min(1.0, np.sqrt(np.mean(np.square(indata))) * 8))
+        loudness = float(np.sqrt(np.mean(np.square(indata))))
+        self.level = min(1.0, loudness * 8)
+        too_long, sentence = False, None
         with self._lock:
             if self._recording:
                 self._chunks.append(indata.copy())
                 too_long = time.monotonic() - self._record_started > MAX_SECONDS
             else:
+                sentence = self._background_step(indata, frames, loudness)
                 # Keep only the last split second, so the first word isn't cut off.
                 self._pre_roll.append(indata.copy())
                 self._pre_roll_samples += frames
                 while self._pre_roll_samples - len(self._pre_roll[0]) > PRE_ROLL_SECONDS * SAMPLE_RATE:
                     self._pre_roll_samples -= len(self._pre_roll.popleft())
-                too_long = False
         if too_long:
             self._stop_talking()
+        if sentence is not None and self._background_jobs < MAX_BACKGROUND_JOBS:
+            self._background_jobs += 1
+            asyncio.run_coroutine_threadsafe(self._overheard(sentence), self.loop)
+
+    def _background_step(self, indata, frames, loudness):
+        """Background listening for trackers: collect one spoken sentence at a time.
+
+        Only runs while `background_on` is set (a tracker exists and the switch
+        is on). Otherwise nothing is collected at all.
+        """
+        if not self.background_on or self.model_problem:
+            self._sentence = None
+            return None
+        speaking = loudness > max(0.008, self._room_noise * 3)
+        if not speaking:
+            self._room_noise = 0.95 * self._room_noise + 0.05 * loudness
+        sentence = self._sentence
+        if sentence is None:
+            if not speaking:
+                return None
+            sentence = self._sentence = {"chunks": list(self._pre_roll), "spoken": 0, "quiet": 0, "total": 0}
+        sentence["chunks"].append(indata.copy())
+        sentence["total"] += frames
+        if speaking:
+            sentence["spoken"] += frames
+            sentence["quiet"] = 0
+        else:
+            sentence["quiet"] += frames
+        if sentence["quiet"] < SENTENCE_GAP * SAMPLE_RATE and sentence["total"] < SENTENCE_MAX * SAMPLE_RATE:
+            return None
+        self._sentence = None
+        if sentence["spoken"] < SENTENCE_MIN * SAMPLE_RATE:
+            return None  # a cough or a click, not a sentence
+        return self._np.concatenate(sentence["chunks"])[:, 0]
+
+    async def _overheard(self, audio) -> None:
+        try:
+            text = await self.loop.run_in_executor(None, lambda: self.transcribe(audio, quiet_filter=True))
+            if len(text.split()) >= 3:
+                await self.on_overheard(text)
+        except Exception:
+            pass
+        finally:
+            self._background_jobs -= 1
 
     def _start_talking(self) -> None:
         if self.mic_problem or self.model_problem or self.state != "idle":
             return
         with self._lock:
             self._chunks = list(self._pre_roll)
+            self._sentence = None  # a command is not counted by trackers
             self._recording = True
             self._record_started = time.monotonic()
         self.state = "listening"
@@ -254,7 +317,7 @@ class Voice:
         await self.on_change()
         await self.on_speech(text)
 
-    def transcribe(self, audio) -> str:
+    def transcribe(self, audio, quiet_filter: bool = False) -> str:
         """Speech to text, on this PC."""
         segments, _ = self._model.transcribe(
             audio,
@@ -262,6 +325,7 @@ class Voice:
             beam_size=1,
             condition_on_previous_text=False,
             initial_prompt=self.hints() or None,
+            vad_filter=quiet_filter,  # skip stretches with no voice in them
         )
         return " ".join(segment.text.strip() for segment in segments).strip()
 
