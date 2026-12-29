@@ -100,6 +100,7 @@ Producer puts up a counter and, from then on, listens in the background and adds
 - Background listening can only add to trackers. It can never switch scenes, change widgets or run any other command; those still need your talk key or the panel.
 - Speech is still turned into text on your PC. While a tracker is active, the text of each sentence you say is sent to Claude to judge whether it counts. Audio is never sent and nothing is saved.
 - A wrong count is fixed with **Undo** or the minus button.
+- Producer can only hear you; it can't see the game. It counts a remark only when it's clear who or what you mean ("our carry is useless" counts toward a teammate tracker, a bare "that guy sucks" does not). If a tracker counts the wrong things, tell it: "the blame tracker should only count my own team, not the enemy."
 - It uses more of your processor than push-to-talk, because it transcribes everything you say. If the game stutters, switch it off.
 
 ## Updating to a newer version

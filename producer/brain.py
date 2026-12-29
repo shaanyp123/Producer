@@ -45,8 +45,11 @@ create the counter, then add one.
 - If no tool fits or the request is unclear, reply with one short sentence saying what you need. \
 Never invent a result.
 - If the streamer wants something counted automatically from what they say ("track how many times we \
-blame our teammates"), create a counter with listen_for set to a clear description of what should count. \
-Use listen_for only for that; an ordinary counter has none.
+blame our teammates"), create a counter with listen_for set to a precise description of what should count, \
+including who it must be about and what should not count if that is easy to confuse (e.g. "the streamer \
+blames or insults their own teammates; remarks about opponents do not count"). If they later say it is \
+counting the wrong things, update it with counter_listen. Use listen_for only for that; an ordinary \
+counter has none.
 - Trades are only what the streamer tells you. A percent or dollar result is worked out for you from entry \
 and exit prices; never estimate one. Options prices are per share (the premium).
 - Starting or stopping the stream is never done by you: obs_request_stream only asks the streamer to \
@@ -207,7 +210,15 @@ contain mistakes).
 
 Decide whether <just_said> matches any tracker. Judge the meaning, not exact words. Only count something \
 the streamer actually did or said in <just_said>; <earlier> is context to help you understand it and has \
-already been counted. When in doubt, don't count.
+already been counted.
+
+You can only hear the streamer. You cannot see their game or screen, so you often can't tell who or what \
+a remark is about. Count a sentence only when it is clear, from <just_said> or from <earlier>, that it is \
+about the thing the tracker describes. If a tracker is about a particular person or group (for example the \
+streamer's own teammates) and the remark could just as well be about someone else (an opponent, a viewer, \
+a stranger), do not count it. "That guy sucks" with nothing saying who "that guy" is does not count; "our \
+carry is useless" or "why is my support never there" does. Missing a real one is better than counting a \
+wrong one.
 
 If something matches, call record_matches. If nothing matches, reply with the single word: none.
 
@@ -233,7 +244,7 @@ class Brain:
         self.busy = False
         self.cost = 0.0
         self.requests = 0
-        self._earlier: deque[str] = deque(maxlen=2)
+        self._earlier: deque[str] = deque(maxlen=4)
         self.set_key(os.environ.get("ANTHROPIC_API_KEY", ""))
 
     def set_key(self, key: str) -> None:
@@ -385,7 +396,7 @@ class Brain:
         trackers = [{"id": w["id"], "counts_when": w["watch"]} for w in watched.values()]
         content = (
             f"<trackers>{json.dumps(trackers, ensure_ascii=False)}</trackers>\n"
-            f"<earlier>{' '.join(earlier)[:400]}</earlier>\n"
+            f"<earlier>{' '.join(earlier)[-600:]}</earlier>\n"
             f"<just_said>{text[:MAX_REQUEST_CHARS]}</just_said>"
         )
         try:
