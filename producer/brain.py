@@ -26,7 +26,7 @@ from .designer import design_widget, review_widget
 from .state import SLOTS, ActionError
 
 FAST_MODEL = "claude-haiku-5-5"
-MAX_ROUNDS = 3
+MAX_ROUNDS = 5
 MAX_REQUEST_CHARS = 600
 
 SMART_MODEL = "claude-sonnet-5-6"
@@ -485,17 +485,27 @@ class Brain:
         messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
         done: list[str] = []
         last_error = ""
+        steps = 0   # how many of Claude's answers led to something being done
         for _ in range(MAX_ROUNDS):
-            response = await self._create(messages)
+            try:
+                response = await self._create(messages)
+            except (_Unreachable, ActionError):
+                if not done:
+                    raise
+                # The connection dropped after part of the request was carried out. Report
+                # what was done; never start again from the top and do it twice.
+                return "; ".join(done + ["I lost the connection before I could check nothing was left."])
             if response.stop_reason == "refusal":
                 return "; ".join(done + ["Claude declined that request."])
             if response.stop_reason != "tool_use":
                 reply = " ".join(b.text for b in response.content if b.type == "text").strip()
                 if not done and not reply:
                     reply = "I wasn't sure what to do with that."
-                return "; ".join(done + ([reply[:300]] if reply and not done else []))
+                # Noted in the Activity list, so it shows when a request really did need a second answer.
+                note = [f"(finished in {steps} steps)"] if steps > 1 else []
+                return "; ".join(done + ([reply[:300]] if reply and not done else []) + note)
 
-            results, failed = [], False
+            results = []
             for block in response.content:
                 if block.type != "tool_use":
                     continue
@@ -521,16 +531,17 @@ class Brain:
                     done.append(line)
                     results.append({"type": "tool_result", "tool_use_id": block.id, "content": line})
                 except ActionError as err:
-                    failed = True
                     results.append({"type": "tool_result", "tool_use_id": block.id, "content": str(err), "is_error": True})
                     last_error = str(err)
-            if not failed:
-                # Everything worked, so there is nothing more to ask Claude.
-                return "; ".join(done)
+            if any(not r.get("is_error") for r in results):
+                steps += 1
+            # Show Claude what happened and let it carry on. It decides when the request is
+            # finished: a request for several things may take more than one answer, and
+            # stopping after the first one left the rest undone.
             messages.append({"role": "assistant", "content": response.content})
             messages.append({"role": "user", "content": results})
             await self.core.notify()
-        return "; ".join(done + [f"Couldn't finish: {last_error}"])
+        return "; ".join(done + ([f"Couldn't finish: {last_error}"] if last_error else ["I stopped there: that was a lot of steps."]))
 
     async def _design(self, args: dict[str, Any]) -> str:
         """Have the stronger model design a new widget, save it, and put it on the overlay."""

@@ -31,9 +31,18 @@ class FakeClaude:
     def __init__(self, *script):
         self.script = list(script)
         self.calls = []
+        self.scripted_follow_ups = False
+        self.follow_ups = []   # the "anything left?" answers given without a script
         self.messages = self
 
     async def create(self, **kwargs):
+        last = kwargs.get("messages", [{}])[-1].get("content")
+        shown_results = isinstance(last, list) and last and all(isinstance(b, dict) and b.get("type") == "tool_result" for b in last)
+        if shown_results and not self.scripted_follow_ups and not any(b.get("is_error") for b in last):
+            # Claude has been shown that everything worked. Unless a test scripts what it
+            # does next, it says the request is finished.
+            self.follow_ups.append(kwargs)
+            return reply(stop="end_turn")
         self.calls.append(kwargs)
         item = self.script.pop(0)
         if isinstance(item, Exception):
@@ -41,10 +50,11 @@ class FakeClaude:
         return item
 
 
-def make(*script, obs=None):
+def make(*script, obs=None, follow_ups=False):
     core = Core(Store(), obs or ObsClient(port=1))
     b = Brain(core)
     b.client, b.problem = FakeClaude(*script), None
+    b.client.scripted_follow_ups = follow_ups
     return b, core
 
 
@@ -62,17 +72,51 @@ def test_every_tool_maps_to_an_action():
         assert t["input_schema"]["additionalProperties"] is False
 
 
-def test_request_creates_then_changes_in_one_round():
+def test_request_creates_then_changes_and_claude_confirms_nothing_is_left():
     b, core = make(reply(tool("counter_create", title="Deaths"), tool("counter_change", counter="Deaths", amount=1)))
     did = run(b.handle("can we get a death tracker and add one", "voice"))
     assert did == "Added counter “Deaths”; Deaths: +1 → 1"
-    assert len(b.client.calls) == 1  # no second paid request when everything worked
+    assert len(b.client.calls) == 1 and len(b.client.follow_ups) == 1  # Claude is shown what happened and says nothing is left
+    results = b.client.follow_ups[0]["messages"][-1]["content"]
+    assert [r["content"] for r in results] == ["Added counter “Deaths”", "Deaths: +1 → 1"]
     call = b.client.calls[0]
     assert call["model"] == "claude-haiku-5-5" and call["output_config"] == {"effort": "medium"}
     assert "<request>can we get a death tracker and add one</request>" in call["messages"][0]["content"]
     entry = core.store.log[0]
     assert entry["heard"].startswith("can we get") and entry["source"] == "voice"
-    assert b.requests == 1 and 0.0003 < b.cost < 0.0005
+    assert b.requests == 2 and 0.0006 < b.cost < 0.001   # the request, and the short check that nothing is left
+
+
+def test_a_request_for_several_things_is_finished_even_when_claude_takes_two_answers():
+    """The fault: Producer stopped after Claude's first answer if nothing in it failed.
+
+    When Claude did the first thing and meant to do the second once it saw the result,
+    the second never happened. Now Claude decides when the request is finished.
+    """
+    b, core = make(
+        reply(tool("counter_create", title="Kills")),                          # first answer: only the first thing
+        reply(tool("counter_change", counter="Kills", amount=3)),              # second answer: the rest
+        reply(text("All done."), stop="end_turn"),
+        follow_ups=True,
+    )
+    did = run(b.handle("make a kills counter and set it to three", "voice"))
+    assert core.store.find("kills")["items"][0]["value"] == 3                  # the second thing happened
+    assert did == "Added counter “Kills”; Kills: +3 → 3; (finished in 2 steps)"  # and the Activity list shows it took two
+    assert len(b.client.calls) == 3
+
+
+def test_losing_the_connection_part_way_never_does_the_first_part_twice():
+    b, core = make(reply(tool("counter_create", title="Deaths"), tool("counter_change", counter="Deaths", amount=1)), offline_error(), follow_ups=True)
+    did = run(b.handle("add a deaths counter and add one death", "voice"))
+    assert core.store.find("deaths")["items"][0]["value"] == 1                 # once, not twice
+    assert did.startswith("Added counter “Deaths”; Deaths: +1 → 1; I lost the connection")
+
+
+def test_a_request_cannot_run_away():
+    endless = [reply(tool("counter_change", counter="Deaths", amount=1)) for _ in range(20)]
+    b, core = make(reply(tool("counter_create", title="Deaths")), *endless, follow_ups=True)
+    did = run(b.handle("add a death", "voice"))
+    assert len(b.client.calls) == brain_module.MAX_ROUNDS and did.endswith("that was a lot of steps.")
 
 
 def test_tool_error_goes_back_to_claude_once():
