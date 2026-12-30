@@ -105,3 +105,28 @@ def test_nonsense_values_are_refused():
         with pytest.raises(ActionError):
             s.apply(action)
     assert not s.widgets
+
+
+def test_editing_widgets_by_hand():
+    s = Store()
+    s.apply({"type": "widget.create", "kind": "counter", "title": "Record", "items": ["W", "L"]})
+    s.apply({"type": "widget.edit", "id": "record", "title": "Tonight", "items": [{"label": "Wins", "value": 4}, {"label": "Losses", "value": 2}, {"label": "Draws", "value": "1"}]})
+    w = s.find("tonight")
+    assert [(i["label"], i["value"]) for i in w["items"]] == [("Wins", 4), ("Losses", 2), ("Draws", 1)]
+    s.apply({"type": "widget.create", "kind": "poll", "title": "Next?", "options": ["Dota", "Chess"]})
+    s.apply({"type": "widget.edit", "id": "next", "options": [{"label": "Dota 2", "votes": 7}, {"label": "Chess", "votes": 3}]})
+    assert s.find("next")["options"][0] == {"label": "Dota 2", "votes": 7}
+    with pytest.raises(ActionError):
+        s.apply({"type": "widget.edit", "id": "next", "options": [{"label": "Only", "votes": 1}]})
+    s.apply({"type": "widget.create", "kind": "goal", "title": "Subs", "target": 100})
+    s.apply({"type": "widget.edit", "id": "subs", "current": 64, "target": 150, "unit": "subs"})
+    assert (s.find("subs")["current"], s.find("subs")["target"]) == (64, 150)
+    s.apply({"type": "widget.create", "kind": "timer", "title": "Break", "mode": "down", "seconds": 300})
+    s.apply({"type": "widget.edit", "id": "break", "seconds": 600})
+    assert s.find("break")["duration"] == 600
+    s.apply({"type": "trade.open", "ticker": "NVDA", "kind": "call", "entry": 2.10, "exit": 3.40})
+    t = s.find("", "trades")
+    s.apply({"type": "trade.edit", "trade": t["trades"][0]["id"], "entry": 2.00, "exit": None, "quantity": 3})
+    assert t["trades"][0]["pct"] is None and t["trades"][0]["quantity"] == 3 and t["wins"] == 0
+    s.apply({"type": "trade.edit", "trade": t["trades"][0]["id"], "exit": 3})
+    assert t["trades"][0]["pct"] == 50.0 and t["trades"][0]["pnl"] == 300.0

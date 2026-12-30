@@ -57,9 +57,168 @@
     const remove = button("Remove", "danger", "Remove this widget", () =>
       send({ type: "widget.remove", id: widget.id })
     );
-    head.append(el("span", "card-title"), position, toggle, remove);
+    const edit = button("Edit", "edit-toggle", "Edit this widget by hand", () => toggleEditor(card));
+    head.append(el("span", "card-title"), position, edit, toggle, remove);
     card.append(head, el("div", "items"));
     return card;
+  }
+
+  // ---- Editing a widget by hand ---------------------------------------------
+  // The form is filled from the widget when it opens and left alone while you
+  // type, so live updates never overwrite what you are entering.
+
+  function field(label, value, options = {}) {
+    const wrap = el("label", "edit-field", label);
+    const input = el(options.long ? "textarea" : "input");
+    if (!options.long) input.type = options.number ? "number" : "text";
+    if (options.number) input.step = "any";
+    if (options.max) input.maxLength = options.max;
+    input.value = value === null || value === undefined ? "" : String(value);
+    wrap.append(input);
+    return { wrap, input };
+  }
+
+  function rowsEditor(title, rows, valueKey, min, max) {
+    // A list of name + number rows that can grow and shrink (counter parts, poll options).
+    const box = el("div", "edit-rows");
+    box.append(el("div", "hint", title));
+    const list = el("div");
+    function addRow(row) {
+      const line = el("div", "item-row");
+      const name = el("input");
+      name.maxLength = 40;
+      name.placeholder = "name";
+      name.value = row.label || "";
+      const value = el("input");
+      value.type = "number";
+      value.value = String(row[valueKey] || 0);
+      value.className = "small";
+      line.append(name, value, button("✕", "danger", "Remove this row", () => {
+        if (list.children.length > min) line.remove();
+      }));
+      list.append(line);
+    }
+    rows.forEach(addRow);
+    box.append(list, button("+ Add", "", "Add a row", () => {
+      if (list.children.length < max) addRow({ label: "", [valueKey]: 0 });
+    }));
+    box.read = () => [...list.children].map((line) => {
+      const [name, value] = line.querySelectorAll("input");
+      return { label: name.value, [valueKey]: Number(value.value || 0) };
+    });
+    return box;
+  }
+
+  const editors = {
+    counter(form, w, out) {
+      const rows = rowsEditor("Parts (leave the name empty for a single number)", w.items, "value", 1, 6);
+      const watch = field("Counts automatically when you say… (empty = off)", w.watch, { max: 240 });
+      form.append(rows, watch.wrap);
+      out.push(() => ({ items: rows.read(), watch: watch.input.value }));
+    },
+    timer(form, w, out) {
+      const label = w.mode === "down" ? "Length in seconds (restarts the countdown)" : "Set the stopwatch to this many seconds";
+      const seconds = field(label, "", { number: true });
+      form.append(seconds.wrap);
+      out.push(() => (seconds.input.value === "" ? {} : { seconds: Number(seconds.input.value) }));
+    },
+    poll(form, w, out) {
+      const rows = rowsEditor("Options and votes", w.options, "votes", 2, 6);
+      form.append(rows);
+      out.push(() => ({ options: rows.read() }));
+    },
+    goal(form, w, out) {
+      const current = field("Progress so far", w.current, { number: true });
+      const target = field("Target", w.target, { number: true });
+      const unit = field("Unit (a short word, or $)", w.unit, { max: 12 });
+      form.append(current.wrap, target.wrap, unit.wrap);
+      out.push(() => ({ current: Number(current.input.value), target: Number(target.input.value), unit: unit.input.value }));
+    },
+    note(form, w, out) {
+      const text = field("Text", w.text, { long: true, max: 200 });
+      form.append(text.wrap);
+      out.push(() => ({ text: text.input.value }));
+    },
+    trades(form, w, out, extra) {
+      form.append(el("div", "hint", "Entry, exit (empty = still open) and quantity for each trade"));
+      w.trades.forEach((trade) => {
+        const line = el("div", "item-row");
+        const make = (value, hint) => {
+          const input = el("input");
+          input.type = "number";
+          input.step = "any";
+          input.className = "small";
+          input.title = hint;
+          input.setAttribute("aria-label", hint + " for " + trade.label);
+          input.value = value === null ? "" : String(value);
+          return input;
+        };
+        const entry = make(trade.entry, "Entry");
+        const exit = make(trade.exit, "Exit");
+        const quantity = make(trade.quantity, "Quantity");
+        line.append(el("span", "summary", trade.label), entry, exit, quantity,
+          button("✕", "danger", "Delete " + trade.label, async () => {
+            if (await send({ type: "trade.remove", trade: trade.id })) line.remove();
+          }));
+        form.append(line);
+        extra.push(() => {
+          if (!line.isConnected) return null;
+          const same = Number(entry.value) === trade.entry && Number(quantity.value) === trade.quantity &&
+            (exit.value === "" ? trade.exit === null : Number(exit.value) === trade.exit);
+          return same ? null : {
+            type: "trade.edit", trade: trade.id, entry: Number(entry.value),
+            exit: exit.value === "" ? null : Number(exit.value), quantity: Number(quantity.value),
+          };
+        });
+      });
+    },
+    custom(form, w, out, extra) {
+      form.append(el("div", "hint", w.data_notes || "What this widget shows"));
+      const inputs = Object.entries(w.data || {}).map(([key, value]) => {
+        const text = typeof value === "string" ? value : JSON.stringify(value);
+        const one = field(key, text, { max: 400 });
+        form.append(one.wrap);
+        return { key, input: one.input, text, wasString: typeof value === "string" };
+      });
+      extra.push(() => {
+        const data = {};
+        for (const item of inputs) {
+          if (item.input.value === item.text) continue;
+          if (item.wasString) data[item.key] = item.input.value;
+          else {
+            try { data[item.key] = JSON.parse(item.input.value); } catch (err) { data[item.key] = item.input.value; }
+          }
+        }
+        return Object.keys(data).length ? { type: "custom.data", id: w.id, data } : null;
+      });
+    },
+  };
+
+  function toggleEditor(card) {
+    const open = card.querySelector(".editor");
+    if (open) return open.remove();
+    const w = card._widget;
+    const form = el("form", "editor");
+    const title = field("Name", w.title, { max: 40 });
+    form.append(title.wrap);
+    const out = [];   // pieces of one widget.edit action
+    const extra = []; // other actions to send (trades, custom data)
+    if (editors[w.kind]) editors[w.kind](form, w, out, extra);
+    const buttons = el("div", "row");
+    const save = el("button", "btn primary", "Save");
+    buttons.append(save, button("Cancel", "", "Close without saving", () => form.remove()));
+    form.append(buttons);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      let ok = await send(Object.assign({ type: "widget.edit", id: w.id, title: title.input.value }, ...out.map((f) => f())));
+      for (const make of extra) {
+        const action = make();
+        if (action && ok) ok = await send(action);
+      }
+      if (ok) form.remove();
+    });
+    card.append(form);
+    title.input.focus();
   }
 
   let voiceState = { counter_keys: [] };
@@ -170,6 +329,7 @@
   };
 
   function updateCard(card, widget) {
+    card._widget = widget;
     card.classList.toggle("is-hidden", !widget.visible);
     card.querySelector(".card-title").textContent = widget.title;
     card.querySelector(".toggle").textContent = widget.visible ? "Hide" : "Show";
@@ -345,6 +505,8 @@
     });
   }
 
+  let notesDirty = false;
+
   const UPDATE_TEXT = {
     unknown: "Not checked for updates yet.",
     checking: "Checking for updates…",
@@ -354,6 +516,8 @@
     const approve = options.approve_new_widgets;
     $("approve-new").textContent = approve ? "On — turn off" : "Off — turn on";
     $("approve-new").onclick = () => post("/api/option", { name: "approve_new_widgets", on: !approve });
+    if (document.activeElement !== $("brain-model")) $("brain-model").value = options.brain_model || "fast";
+    if (document.activeElement !== $("notes") && !notesDirty) $("notes").value = options.notes || "";
     if (!update) {
       $("update-status").textContent = "Updates aren't available in this copy.";
       $("update-check").hidden = true;
@@ -521,6 +685,12 @@
       mic.value = voice.microphones.includes(voice.microphone) ? voice.microphone : "";
     }
     $("mic-now").textContent = voice.microphone ? "Using: " + voice.microphone : "";
+    const speech = $("speech-model");
+    const models = Object.entries(voice.speech_models || {});
+    if (speech.options.length !== models.length) {
+      speech.replaceChildren(...models.map(([value, label]) => new Option(label, value)));
+    }
+    if (document.activeElement !== speech) speech.value = voice.speech_model;
     $("listening").hidden = !voice.background_on;
     $("always-listen").textContent = voice.always_listen ? "On — turn off" : "Off — turn on";
     $("cost").textContent =
@@ -591,6 +761,16 @@
   $("microphone").addEventListener("change", () =>
     post("/api/voice", { op: "microphone", name: $("microphone").value })
   );
+  $("speech-model").addEventListener("change", () =>
+    post("/api/option", { name: "speech_model", value: $("speech-model").value })
+  );
+  $("brain-model").addEventListener("change", () =>
+    post("/api/option", { name: "brain_model", value: $("brain-model").value })
+  );
+  $("notes").addEventListener("input", () => (notesDirty = true));
+  $("notes-save").addEventListener("click", async () => {
+    if (await post("/api/option", { name: "notes", value: $("notes").value })) notesDirty = false;
+  });
   $("discord-reset").addEventListener("click", () => post("/api/discord", { op: "reset_talk_time" }));
   $("discord-noise").addEventListener("change", () => post("/api/discord", { op: "noise", level: $("discord-noise").value }));
   $("discord-add-talking").addEventListener("click", () => send({ type: "widget.create", kind: "talking", title: "Voice" }));

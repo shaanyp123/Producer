@@ -44,6 +44,18 @@
       <button id="set-talk-key" class="btn" type="button">Change</button></p>
     <p class="setting"><label for="microphone">Microphone</label>
       <select id="microphone"></select> <span id="mic-now" class="hint"></span></p>
+    <p class="setting"><label for="speech-model">Speech-to-text for the talk key</label>
+      <select id="speech-model"></select></p>
+    <p class="hint">A more accurate one hears you better but takes a moment longer after you let go, and uses more processor for that moment.</p>
+    <p class="setting"><label for="brain-model">Understanding requests</label>
+      <select id="brain-model">
+        <option value="fast">Fast (a fraction of a cent per request)</option>
+        <option value="smart">Smarter (about 1 cent per request)</option>
+      </select></p>
+    <label for="notes">Notes for Producer <span class="hint">(names you use, people, tickers, how you like things done)</span></label>
+    <textarea id="notes" rows="5" maxlength="2000" placeholder="e.g. &quot;The board&quot; means the trades widget. My friends are Dave and Sam. I mostly trade NVDA, SPY and TSLA. Put new counters top right."></textarea>
+    <div class="row"><button id="notes-save" class="btn" type="button">Save notes</button></div>
+    <p class="hint">Producer reads these with every request. You can also say “remember that…”.</p>
     <p class="setting">Background listening for trackers:
       <button id="always-listen" class="btn" type="button"></button></p>
     <p class="hint">Only runs while a tracker exists. It can add to trackers and nothing else.</p>

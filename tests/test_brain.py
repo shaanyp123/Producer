@@ -68,7 +68,7 @@ def test_request_creates_then_changes_in_one_round():
     assert did == "Added counter “Deaths”; Deaths: +1 → 1"
     assert len(b.client.calls) == 1  # no second paid request when everything worked
     call = b.client.calls[0]
-    assert call["model"] == "claude-haiku-5-5" and call["output_config"] == {"effort": "low"}
+    assert call["model"] == "claude-haiku-5-5" and call["output_config"] == {"effort": "medium"}
     assert "<request>can we get a death tracker and add one</request>" in call["messages"][0]["content"]
     entry = core.store.log[0]
     assert entry["heard"].startswith("can we get") and entry["source"] == "voice"
@@ -327,3 +327,26 @@ def test_design_is_asked_for_once_more_if_the_answer_did_not_fit(tmp_path):
     run(b.handle("make a thing", "voice"))
     assert core.store.find("thing")["kind"] == "custom" and len(b.client.design_calls) == 2
     assert 0.16 < b.cost < 0.18                                    # both tries are counted
+
+
+def test_recent_requests_and_notes_are_sent_as_context_and_notes_can_be_added():
+    b, core = make(reply(tool("counter_create", title="Deaths")), reply(tool("remember_note", text="The board means the trades widget")),
+                   reply(text("ok"), stop="end_turn"))
+    notes = ["My friends are Dave and Sam."]
+    b.notes = lambda: "\n".join(notes)
+    b.add_note = notes.append
+    run(b.handle("can we get a death tracker", "voice"))
+    assert run(b.handle("remember that the board means my trades", "voice")) == "Noted: The board means the trades widget"
+    assert notes[-1] == "The board means the trades widget"
+    run(b.handle("make it ten instead", "voice"))
+    sent = b.client.calls[2]["messages"][0]["content"]
+    assert "My friends are Dave and Sam." in sent and "The board means" in sent
+    assert '"said": "can we get a death tracker"' in sent and "Added counter" in sent
+    assert sent.index("<recent>") < sent.index("<request>")
+
+
+def test_smarter_model_can_be_chosen():
+    b, core = make(reply(tool("counter_create", title="Deaths")))
+    b.smart = lambda: True
+    run(b.handle("death counter", "typed"))
+    assert b.client.calls[0]["model"] == "claude-sonnet-5-6" and core.store.find("deaths")

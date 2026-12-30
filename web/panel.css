@@ -170,3 +170,15 @@ summary { cursor: pointer; color: var(--dim); font-size: 13px; font-weight: 700;
 .voice-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green-edge); flex: none; }
 .person.talking .voice-dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
 #discord-token-form { margin-top: 10px; }
+
+/* Editing a widget by hand */
+form.editor { display: grid; grid-template-columns: 1fr; align-items: stretch; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--green-edge); }
+.edit-field { display: grid; gap: 3px; font-size: 13px; color: var(--dim); }
+.edit-rows { display: grid; gap: 4px; }
+.editor input.small { max-width: 110px; }
+textarea {
+  font: inherit; color: var(--white); background: var(--black); border: 1px solid var(--green-edge);
+  border-radius: 6px; padding: 6px 8px; width: 100%; resize: vertical;
+}
+.editor .edit-rows .item-row input:first-child { flex: 1; min-width: 0; }
+.editor .edit-rows > .btn { justify-self: start; }

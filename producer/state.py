@@ -211,6 +211,8 @@ class Store:
             "widget.create": self._create,
             "widget.update": self._update,
             "widget.remove": self._remove,
+            "widget.edit": self._edit,
+            "trade.edit": self._trade_edit,
             "counter.add": self._counter_add,
             "counter.set": self._counter_set,
             "counter.watch": self._counter_watch,
@@ -381,6 +383,78 @@ class Store:
         if not done:
             raise ActionError("Nothing to change.")
         return f"“{widget['title']}” {', '.join(done)}"
+
+    def _edit(self, action: dict[str, Any]) -> str:
+        """Change a widget's details directly (the control panel's Edit form)."""
+        widget = self._widget(action)
+        kind = widget["kind"]
+        if action.get("title") is not None:
+            title = _clean_text(action["title"])
+            if not title:
+                raise ActionError("The name cannot be empty.")
+            widget["title"] = title
+        if kind == "counter":
+            if action.get("items") is not None:
+                rows = action["items"]
+                if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_ITEMS:
+                    raise ActionError(f"A counter has between 1 and {MAX_ITEMS} parts.")
+                widget["items"] = [
+                    {"label": _clean_text(row.get("label")), "value": _to_int(row.get("value", 0), "Value")} for row in rows
+                ]
+            if action.get("watch") is not None:
+                widget["watch"] = _clean_text(action["watch"], MAX_WATCH) or None
+        elif kind == "timer":
+            if action.get("seconds") is not None:
+                seconds = _to_num(action["seconds"], "Timer length")
+                if widget["mode"] == "down":
+                    if not 1 <= seconds <= MAX_TIMER:
+                        raise ActionError("A countdown needs a length between 1 second and 24 hours.")
+                    widget["duration"] = seconds
+                    widget.update(banked=0.0, started_at=time.time())  # the new length starts now
+                else:
+                    widget.update(banked=max(0.0, seconds), started_at=time.time())
+        elif kind == "poll":
+            if action.get("options") is not None:
+                rows = action["options"]
+                if not isinstance(rows, list) or not 2 <= len(rows) <= MAX_ITEMS:
+                    raise ActionError(f"A poll has between 2 and {MAX_ITEMS} options.")
+                options = [
+                    {"label": _clean_text(row.get("label")), "votes": max(0, _to_int(row.get("votes", 0), "Votes"))} for row in rows
+                ]
+                if any(not option["label"] for option in options):
+                    raise ActionError("Every poll option needs a name.")
+                widget["options"] = options
+        elif kind == "goal":
+            if action.get("current") is not None:
+                widget["current"] = _to_num(action["current"], "Progress")
+            if action.get("target") is not None:
+                widget["target"] = _to_num(action["target"], "Goal target", positive=True)
+            if action.get("unit") is not None:
+                widget["unit"] = _clean_text(action["unit"], 12)
+        elif kind == "note":
+            if action.get("text") is not None:
+                text = _clean_text(action["text"], MAX_NOTE)
+                if not text:
+                    raise ActionError("The note needs some text.")
+                widget["text"] = text
+        return f"Edited “{widget['title']}”"
+
+    def _trade_edit(self, action: dict[str, Any]) -> str:
+        tracker = self._tracker()
+        wanted = _to_int(action.get("trade"), "Trade")
+        trade = next((t for t in tracker["trades"] if t["id"] == wanted), None)
+        if trade is None:
+            raise ActionError("That trade no longer exists.")
+        if action.get("entry") is not None:
+            trade["entry"] = _to_num(action["entry"], "Entry price", positive=True)
+        if "exit" in action:
+            trade["exit"] = None if action["exit"] in (None, "") else _to_num(action["exit"], "Exit price")
+            if trade["exit"] is not None and trade["exit"] < 0:
+                raise ActionError("Exit price cannot be negative.")
+        if action.get("quantity") is not None:
+            trade["quantity"] = _to_num(action["quantity"], "Quantity", positive=True)
+        self._score(tracker)
+        return f"Edited trade {trade['label']}"
 
     def _remove(self, action: dict[str, Any]) -> str:
         widget = self._widget(action)

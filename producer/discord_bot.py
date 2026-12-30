@@ -28,7 +28,7 @@ from typing import Any, Awaitable, Callable
 from .config import Config
 
 # "Ignore quiet noise": how loud (0..1) someone must be to count as talking.
-NOISE_LEVELS = {"off": 0.0, "low": 0.006, "medium": 0.015, "high": 0.035}
+NOISE_LEVELS = {"off": 0.0, "low": 0.01, "medium": 0.02, "high": 0.04}
 HOLD_SECONDS = 0.4        # a name stays lit this long after the last loud moment
 TICK_SECONDS = 0.1        # the helper reports ten times a second
 CLIP_GAP_SECONDS = 1.5    # quiet needed before a bot's next sound counts as a new clip

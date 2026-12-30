@@ -85,6 +85,20 @@ The Activity list shows what it heard and what it did. **Undo** reverses the las
 - "Go live" or "end the stream" by voice only raises the Confirm box. It never acts until you click.
 - The cost so far is shown under **Voice settings and cost**.
 
+## Editing by hand
+
+Every widget in the control panel has an **Edit** button. It opens a small form where you can change its name and its details directly: a counter's parts and numbers, a poll's options and votes, a goal's progress, target and unit, a note's text, a timer's length, each trade's entry, exit and quantity, and what a custom widget shows. Click **Save** to apply, and **Undo** if you change your mind.
+
+## Helping it understand you
+
+Under **Voice settings and cost** in the control panel:
+
+- **Speech-to-text for the talk key**: pick a more accurate one if it often mishears you. It takes a moment longer after you let go of the key. The first use downloads it once.
+- **Understanding requests**: **Fast** costs a fraction of a cent per request. **Smarter** is better at vague or complicated requests and costs about 1 cent per request.
+- **Notes for Producer**: write down the names you use for things, your friends' names, the tickers you trade and how you like things done. Producer reads these with every request, and the speech-to-text uses them to spell names right. You can also say "remember that the board means my trades".
+
+Producer also remembers your last few requests for 15 minutes, so follow-ups work: "make it ten instead", "no, the other one", "move it left".
+
 ## Trackers (background listening)
 
 Ask for something to be counted from what you say, for example:

@@ -32,7 +32,12 @@ SENTENCE_GAP = 0.8   # seconds of quiet that end a sentence in background listen
 SENTENCE_MIN = 0.5   # seconds of actual speech needed to bother transcribing
 SENTENCE_MAX = 15
 MAX_BACKGROUND_JOBS = 2
-SPEECH_MODEL = os.environ.get("PRODUCER_SPEECH_MODEL", "base.en")
+BACKGROUND_MODEL = "base.en"  # background listening stays on the light model, since it runs all the time
+SPEECH_MODELS = {             # choices for the talk key, with the size of the one-time download
+    "base.en": "Fast (150 MB)",
+    "small.en": "More accurate (500 MB)",
+    "medium.en": "Most accurate, slowest (1.5 GB)",
+}
 
 
 def key_label(key_id: str | None) -> str:
@@ -103,7 +108,8 @@ class Voice:
         self._pre_roll_samples = 0
         self._record_started = 0.0
         self._stream = None
-        self._model = None
+        self._model = None           # for the talk key
+        self._background_model = None  # for background listening
         self._sd = None
         self._np = None
         self._lock = threading.Lock()
@@ -123,6 +129,8 @@ class Voice:
             "counter_keys": [{"key": k, "label": key_label(k), **v} for k, v in keys.items()],
             "microphone": self.microphone,
             "microphones": self.microphones,
+            "speech_model": self.config["speech_model"],
+            "speech_models": SPEECH_MODELS,
             "problems": [p for p in (self.hotkeys_problem, self.mic_problem, self.model_problem) if p],
             "ready": not (self.hotkeys_problem or self.mic_problem or self.model_problem),
         }
@@ -197,8 +205,18 @@ class Voice:
             self.microphone = None
             self.mic_problem = "Can't open the microphone. Check it is plugged in, then pick it below."
 
+    async def change_model(self, name: str) -> None:
+        if name not in SPEECH_MODELS:
+            raise ValueError("Unknown speech model.")
+        self.config.set("speech_model", name)
+        if self.loop:
+            await self.loop.run_in_executor(None, self._load_model)
+            await self.on_change()
+
     def _load_model(self) -> None:
-        self.model_problem = "Getting the speech model ready (the first time downloads about 150 MB)…"
+        name = self.config["speech_model"] if self.config["speech_model"] in SPEECH_MODELS else BACKGROUND_MODEL
+        size = SPEECH_MODELS[name].split("(")[-1].rstrip(")")
+        self.model_problem = f"Getting the speech model ready (the first time downloads about {size})…"
         self._notify()
         try:
             # Quiet two harmless download notices so the Producer window stays readable.
@@ -207,9 +225,16 @@ class Voice:
             logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
             from faster_whisper import WhisperModel
 
-            self._model = WhisperModel(
-                SPEECH_MODEL, device="cpu", compute_type="int8", cpu_threads=min(4, os.cpu_count() or 2)
-            )
+            cores = os.cpu_count() or 2
+            if self._background_model is None:
+                self._background_model = WhisperModel(
+                    BACKGROUND_MODEL, device="cpu", compute_type="int8", cpu_threads=min(4, cores)
+                )
+            if name == BACKGROUND_MODEL:
+                self._model = self._background_model
+            else:
+                # Only runs for the second or two after you let go of the talk key, so it may use more threads.
+                self._model = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=min(6, cores))
             self.model_problem = None
         except Exception:
             self.model_problem = "The speech model couldn't load. Check your internet and restart Producer."
@@ -319,7 +344,8 @@ class Voice:
 
     def transcribe(self, audio, quiet_filter: bool = False) -> str:
         """Speech to text, on this PC."""
-        segments, _ = self._model.transcribe(
+        model = self._background_model if quiet_filter else self._model
+        segments, _ = model.transcribe(
             audio,
             language="en",
             beam_size=1,

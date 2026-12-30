@@ -18,7 +18,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .brain import Brain
+from .brain import MAX_NOTES, Brain
 from .config import Config
 from .core import Core
 from .discord_bot import DiscordBot
@@ -89,6 +89,7 @@ def create_app(
     hub = Hub(core)
     core.broadcast = hub.broadcast
     core.obs.on_change = hub.broadcast
+    config = config or Config()
     brain = Brain(core)
     core.panel_extras["brain"] = brain.view
     core.panel_extras["build"] = lambda: hub.build
@@ -109,15 +110,28 @@ def create_app(
             pass
 
     def speech_hints() -> str:
+        # Names the speech-to-text should expect: scenes, widgets, and words from the streamer's notes.
         names = core.obs.scenes + [w["title"] for w in store.widgets.values()]
-        return "Stream producer commands. " + ", ".join(names[:30])
+        notes = re.sub(r"\s+", " ", str(config["notes"]))[:300] if config else ""
+        return "Stream producer commands. " + ", ".join(names[:30]) + (". " + notes if notes else "")
 
     config = config or Config()
     voice = Voice(config, heard, key_action, hub.broadcast, speech_hints, brain.overheard)
     hub.voice = voice
     core.panel_extras["voice"] = voice.view
     brain.needs_approval = lambda: bool(config["approve_new_widgets"])
-    core.panel_extras["options"] = lambda: {"approve_new_widgets": bool(config["approve_new_widgets"])}
+    brain.notes = lambda: str(config["notes"])
+    brain.smart = lambda: config["brain_model"] == "smart"
+
+    def add_note(text: str) -> None:
+        config.set("notes", (str(config["notes"]).rstrip() + "\n" + text).strip()[-MAX_NOTES:])
+
+    brain.add_note = add_note
+    core.panel_extras["options"] = lambda: {
+        "approve_new_widgets": bool(config["approve_new_widgets"]),
+        "brain_model": config["brain_model"],
+        "notes": str(config["notes"]),
+    }
 
     async def soundboard_clip() -> None:
         """A bot played a clip in the call. It can add one to soundboard counters and nothing else."""
@@ -329,9 +343,20 @@ def create_app(
     async def option(request: Request):
         try:
             body = await read_json(request)
-            if body.get("name") != "approve_new_widgets":
+            name, value = body.get("name"), body.get("value")
+            if name == "approve_new_widgets":
+                config.set(name, bool(body.get("on")))
+            elif name == "brain_model" and value in ("fast", "smart"):
+                config.set(name, value)
+            elif name == "notes" and isinstance(value, str):
+                config.set(name, value.replace("\r", "").strip()[:MAX_NOTES])
+            elif name == "speech_model" and isinstance(value, str):
+                if use_voice:
+                    asyncio.create_task(voice.change_model(value))  # may download; the panel shows progress
+                else:
+                    config.set(name, value)
+            else:
                 raise ActionError("That request was not understood.")
-            config.set("approve_new_widgets", bool(body.get("on")))
             await hub.broadcast()
             return {"did": "OK"}
         except ActionError as err:

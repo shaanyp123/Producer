@@ -15,6 +15,9 @@ DEFAULTS: dict[str, Any] = {
     "discord_on": False,     # the Discord call helper (who's talking, talk time, soundboard counter)
     "discord_noise": "low",  # how much quiet noise to ignore: off | low | medium | high
     "discord_names": {},     # Discord user id -> the name to show on stream instead
+    "speech_model": "base.en",  # speech-to-text for the talk key: base.en (fast) | small.en | medium.en (most accurate, slowest)
+    "brain_model": "fast",      # which Claude model handles requests: fast (Haiku) | smart (Sonnet, about 20x the price)
+    "notes": "",                # the streamer's own standing notes for Producer, typed in the control panel
     "approve_new_widgets": False,  # newly designed widgets wait for a click in the panel before going live
 }
 
