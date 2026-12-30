@@ -44,7 +44,8 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/admiring-th
 - I play Dota 2 with two friends on Discord. I wear headphones. Our soundboard is a Discord bot. **I do not own the Discord server.** The owner added the Producer bot for me.
 - I'm not a programmer. Setup and daily use have to be simple, and explanations in plain English.
 - The Producer folder lives outside OneDrive. The GitHub repo is public, so keep secrets and personal details out of it.
-- I have an Anthropic API key in `.env` with about $100 of credits.
+- I have an Anthropic API key in `.env` with about $100 of credits. I'm fine with spending going up as Producer does more.
+- My two friends want to help build this. They can test, give feedback and suggest ideas through me. They still can't give Producer commands.
 - I keep approval switched on for new designs. I mostly ask for things by voice mid-game, quickly and casually.
 
 ## Rules that must keep holding
@@ -69,7 +70,7 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/admiring-th
 - Build in phases I can test. After each phase give me short test steps and the specific things to report, then wait.
 - When something goes wrong I'll paste lines from the **Activity** list. Work from those. Last round, guessing at a cause cost two wrong fixes; reproducing it with the real speech model found the answer in one go. Reproduce before you fix.
 - You can't run my hotkeys, mic, OBS, Discord or Dota from the cloud. Test what you can with stand-ins and a real browser, and say plainly what is untested.
-- Tell me the expected cost of each feature and check with me before building anything likely to cost more than a few cents an hour or a few dollars a month. The watcher (about 10 to 20 cents an hour) is already approved.
+- Always tell me the expected cost of each feature. I've said I'm fine with spending increasing, so you don't need my sign-off for features in the range of cents an hour. Check with me first only for anything likely to cost more than about a dollar an hour or fifty dollars a month.
 - Keep the README current.
 
 ## What to build
@@ -90,7 +91,7 @@ Suggested order: section 1 first, because everything else plugs into it. Reorder
 - My habits: when I stream and for how long, the order I do things at the start and end, when I take breaks, which widgets I bring up for which activity. Turn repeated sequences into routines it offers to run.
 - My trading session pattern: when I'm on the Display scene and what I track.
 
-**What it should learn, from the Discord call** (see the consent note in section 4):
+**What it should learn, from the Discord call** (they have agreed; see section 4):
 - Who is who, and what I call them.
 - Our running jokes, catchphrases and usual squad, for trackers, quotes and recaps.
 - Per-person patterns: who talks most, who gets blamed, who uses the soundboard.
@@ -127,7 +128,7 @@ Use what it sees, the game data and my habits together.
 ### 4. Discord
 
 - Find and fix the undecodable packets first, with a test that shows it fixed.
-- **Consent, before any transcription of the call:** the owner of the server and both friends must agree, in the guide and in practice. Learning from the call goes further than my friends' earlier agreement, which covered trackers only. The bot's presence must stay obvious. Give me a simple way to switch transcription off while the cheap features keep working.
+- **Consent:** I've asked, and they agree to their speech in the call being turned into text and learned from. Confirm with me once that this includes the server's owner before switching it on. Keep the bot's presence obvious, remind me in the guide that anyone new in the call needs to agree too, keep derived facts and not transcripts, and honour anyone who asks to be left out. Give me a simple way to switch transcription off while the cheap features keep working.
 - Transcribed features: trackers that count all three of us, per-person trackers, a blame leaderboard, quote of the night (I approve it before it shows), squad bets settled when a game ends.
 - Measure the processor load of transcribing three voices alongside Dota and OBS, and offer a lighter model. If the processor can't cope, check whether a speech engine that runs on AMD cards on Windows is dependable.
 - Per-person pictures or colours on the who's-talking widget.
@@ -176,7 +177,7 @@ Use what it sees, the game data and my habits together.
 
 ### 10. Spending and quality
 
-- A monthly budget I set, a cost meter per feature, and automatic slowing or pausing of the paid background features when the budget runs low, with a private warning.
+- A cost meter per feature and a running monthly total, so I can always see what it is spending. An optional monthly limit I can set, off by default.
 - Use prompt caching and anything else that cuts the cost of the frequent calls without hurting quality.
 - Measure the speech-to-text options on my PC (accuracy and delay) and recommend one.
 - Fix the open problems listed above.
@@ -188,4 +189,4 @@ Use what it sees, the game data and my habits together.
 
 ## Decisions that are mine
 
-Ask me, with your recommendation, before any of these: creating a Twitch app, choosing a market-data provider, installing anything new on my PC, switching on transcription of the Discord call, raising any behaviour to "Do it silently", anything that sends new kinds of data to Claude, and any feature whose cost is more than a few cents an hour.
+Ask me, with your recommendation, before any of these: creating a Twitch app, choosing a market-data provider, installing anything new on my PC, raising any behaviour to "Do it silently", anything that sends new kinds of data to Claude, and any feature likely to cost more than about a dollar an hour or fifty dollars a month.
