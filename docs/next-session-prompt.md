@@ -41,7 +41,7 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/admiring-th
 - I stream on Twitch and Kick through Restream (free plan), with OBS Studio 33. Scenes: Just Me, Display (markets and screen share), Gaming, BRB, Offline. Blue Yeti mic. Two monitors: the right one is on stream, the left one is private and has the control panel.
 - Windows 11 with Smart App Control on. Don't tell me to turn it off. 8-core, 16-thread AMD processor, 32 GB of memory. The graphics card is AMD, not NVIDIA, and is busy with the game and encoding the stream, so speech-to-text runs on the processor.
 - Node.js 26 and Python 3.12 are installed.
-- I play Dota 2 with two friends on Discord. I wear headphones. Our soundboard is a Discord bot. **I do not own the Discord server.** The owner added the Producer bot for me.
+- I play Dota 2 with two friends on Discord. I wear headphones. Our soundboard is a Discord bot. **I do not own the Discord server.** One of my two friends owns it and added the Producer bot for me.
 - I'm not a programmer. Setup and daily use have to be simple, and explanations in plain English.
 - The Producer folder lives outside OneDrive. The GitHub repo is public, so keep secrets and personal details out of it.
 - I have an Anthropic API key in `.env` with about $100 of credits. I'm fine with spending going up as Producer does more.
@@ -128,7 +128,7 @@ Use what it sees, the game data and my habits together.
 ### 4. Discord
 
 - Find and fix the undecodable packets first, with a test that shows it fixed.
-- **Consent:** I've asked, and they agree to their speech in the call being turned into text and learned from. Confirm with me once that this includes the server's owner before switching it on. Keep the bot's presence obvious, remind me in the guide that anyone new in the call needs to agree too, keep derived facts and not transcripts, and honour anyone who asks to be left out. Give me a simple way to switch transcription off while the cheap features keep working.
+- **Consent:** I've asked, and both friends agree to their speech in the call being turned into text and learned from. One of them owns the server, so the owner has agreed too. Keep the bot's presence obvious, remind me in the guide that anyone new in the call needs to agree too, keep derived facts and not transcripts, and honour anyone who asks to be left out. Give me a simple way to switch transcription off while the cheap features keep working.
 - Transcribed features: trackers that count all three of us, per-person trackers, a blame leaderboard, quote of the night (I approve it before it shows), squad bets settled when a game ends.
 - Measure the processor load of transcribing three voices alongside Dota and OBS, and offer a lighter model. If the processor can't cope, check whether a speech engine that runs on AMD cards on Windows is dependable.
 - Per-person pictures or colours on the who's-talking widget.
