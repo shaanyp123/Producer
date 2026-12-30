@@ -131,6 +131,8 @@ Your friends will see the bot in the call. Tell them what it is. When the later 
 3. In the left menu click **Bot**, then **Reset Token**, then **Copy**. Leave the three "Privileged Gateway Intents" switches off; the bot doesn't need them.
 4. In the Producer control panel, under **Settings and updates**, paste it into **Discord bot token** and click **Save token**. Treat the token like a password: never paste it anywhere else. It is kept in `.env` on your PC only.
 5. Back on the Discord page, click **OAuth2** in the left menu. Under **OAuth2 URL Generator** tick **bot**. Under **Bot Permissions** tick **View Channels** and **Connect**. Copy the link at the bottom, open it in your browser, pick your server, and click **Authorize**.
+   - **If the server isn't yours:** only someone with the **Manage Server** permission can add a bot. Send that link to the server's owner or an admin, tell them what the bot does, and ask them to open it and click **Authorize**. The link is safe to share; the token is not.
+   - Or make your own free server (the **+** at the bottom of Discord's server list), add the bot there, and have your friends join its voice channel.
 
 **Run the test**
 
