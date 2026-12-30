@@ -322,6 +322,10 @@
       const slot = document.querySelector('.slot[data-slot="' + widget.slot + '"]');
       if (slot && node.parentNode !== slot) slot.append(node);
       node.style.translate = (widget.dx || 0) + "px " + (widget.dy || 0) + "px"; // fine placement
+      node.style.scale = String(widget.scale || 1); // overall size; grows away from the widget's corner
+      node.style.transformOrigin =
+        (widget.slot.endsWith("right") ? "right" : widget.slot.endsWith("center") ? "center" : "left") + " " +
+        (widget.slot.startsWith("bottom") ? "bottom" : "top");
       renderer.update(node, widget);
     }
     for (const [id, node] of shown) {
@@ -347,13 +351,18 @@
     const rects = {};
     for (const [id, node] of shown) {
       let r = node.getBoundingClientRect();
+      // The fixed point the widget grows from when resized (its slot's corner).
+      const slot = node.parentNode && node.parentNode.dataset ? node.parentNode.dataset.slot || "" : "";
+      const ox = slot.endsWith("right") ? r.right : slot.endsWith("center") ? r.left + r.width / 2 : r.left;
+      const oy = slot.startsWith("bottom") ? r.bottom : r.top;
       const frame = node.querySelector("iframe");
       const entry = frame && frames.get(frame.contentWindow);
       if (entry && entry.panel) {
         const f = frame.getBoundingClientRect();
-        r = { left: f.left + entry.panel[0], top: f.top + entry.panel[1], width: entry.panel[2], height: entry.panel[3] };
+        const s = f.width / Math.max(1, frame.offsetWidth); // the widget's own size setting
+        r = { left: f.left + entry.panel[0] * s, top: f.top + entry.panel[1] * s, width: entry.panel[2] * s, height: entry.panel[3] * s };
       }
-      rects[id] = [r.left, r.top, r.width, r.height].map((n) => Math.round(n * scale));
+      rects[id] = [r.left, r.top, r.width, r.height, ox, oy].map((n) => Math.round(n * scale));
     }
     const text = JSON.stringify(rects);
     if (text === lastRects || !socket || socket.readyState !== 1) return;
@@ -377,6 +386,7 @@
         if (build && message.build && message.build !== build) return location.reload();
         build = message.build || build;
         render(message.widgets);
+        lastRects = ""; // Producer may have dropped its copy: always send a fresh measurement
         queueRects();
       }
       else if (message.type === "voices") renderVoices(message.people);

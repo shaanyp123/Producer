@@ -154,7 +154,8 @@ class Store:
         if widget["kind"] != "custom":
             return widget
         design = self.library.items.get(widget["template"], {})
-        return {**widget, "html": design.get("html", ""), "data_notes": design.get("data_notes", "")}
+        return {**widget, "html": design.get("html", ""), "data_notes": design.get("data_notes", ""),
+                "earlier_looks": len(design.get("history") or [])}
 
     def overlay_view(self) -> dict[str, Any]:
         """What the stream sees: visible widgets only, nothing private."""
@@ -190,7 +191,7 @@ class Store:
             return
         fresh = {}
         for widget_id, rect in list(rects.items())[:60]:
-            if widget_id in self.widgets and isinstance(rect, list) and len(rect) == 4 and all(
+            if widget_id in self.widgets and isinstance(rect, list) and len(rect) in (4, 6) and all(
                 isinstance(n, (int, float)) and not isinstance(n, bool) and -5000 <= n <= 5000 for n in rect
             ):
                 fresh[widget_id] = [int(n) for n in rect]
@@ -398,12 +399,38 @@ class Store:
                 raise ActionError("The name cannot be empty.")
             widget["title"] = title
             done.append(f"renamed to “{title}”")
-        if action.get("slot") is not None:
+        if action.get("slot") is not None and self._slot(action["slot"]) != widget["slot"]:
             widget["slot"] = self._slot(action["slot"])
             done.append(f"moved to {widget['slot'].replace('-', ' ')}")
+        elif action.get("slot") is not None and len([k for k, v in action.items() if v is not None]) <= 3:
+            raise ActionError(f"“{widget['title']}” is already in the {widget['slot'].replace('-', ' ')} spot. To push it right into the corner, place it exactly.")
         if action.get("visible") is not None:
             widget["visible"] = bool(action["visible"])
             done.append("shown" if widget["visible"] else "hidden")
+        if action.get("size_percent") is not None or action.get("set_width") is not None:
+            # Resize the whole widget (instant, nothing is redesigned). It grows away from its corner.
+            old = widget.get("scale", 1.0)
+            rect = self.rects.get(widget["id"])
+            if action.get("set_width") is not None:
+                if rect is None or rect[2] <= 0:
+                    raise ActionError("I can't measure that widget right now. Give a size in percent instead.")
+                new = old * _to_num(action["set_width"], "Width", positive=True) / rect[2]
+            else:
+                new = _to_num(action["size_percent"], "Size", positive=True) / 100
+            widget["scale"] = new = round(max(0.25, min(5.0, new)), 3)
+            if rect:
+                ratio, slot = new / old, widget["slot"]
+                if len(rect) == 6:  # the overlay told us the exact point it grows from
+                    anchor_x, anchor_y = rect[4], rect[5]
+                else:
+                    anchor_x = rect[0] + (rect[2] if slot.endswith("right") else rect[2] / 2 if slot.endswith("center") else 0)
+                    anchor_y = rect[1] + (rect[3] if slot.startswith("bottom") else 0)
+                self.rects[widget["id"]] = [
+                    round(anchor_x - (anchor_x - rect[0]) * ratio), round(anchor_y - (anchor_y - rect[1]) * ratio),
+                    round(rect[2] * ratio), round(rect[3] * ratio), anchor_x, anchor_y,
+                ]
+            done.append(f"resized to {round(new * 100)}%")
+            widget["placed_at"] = time.time()
         if action.get("reset_shift"):
             self._moved(widget, -widget.get("dx", 0), -widget.get("dy", 0))
             widget["dx"] = widget["dy"] = 0
@@ -428,7 +455,7 @@ class Store:
         if (action.get("slot") is not None or action.get("shift_x") is not None or action.get("shift_y") is not None
                 or action.get("reset_shift")) and action.get("by") != "watcher":
             widget["placed_at"] = time.time()  # the streamer chose this spot: the watcher leaves it alone
-        if action.get("slot") is not None:
+        if action.get("slot") is not None and "moved to" in " ".join(done):
             self.rects.pop(widget["id"], None)  # it jumped somewhere else; wait for a fresh measurement
         if action.get("text") is not None and widget["kind"] == "note":
             text = _clean_text(action["text"], MAX_NOTE)
@@ -448,7 +475,9 @@ class Store:
         """Keep the known on-screen spot in step until the overlay measures it again."""
         rect = self.rects.get(widget["id"])
         if rect:
-            self.rects[widget["id"]] = [rect[0] + by_x, rect[1] + by_y, rect[2], rect[3]]
+            self.rects[widget["id"]] = [rect[0] + by_x, rect[1] + by_y, rect[2], rect[3]] + [
+                value + by for value, by in zip(rect[4:6], (by_x, by_y))
+            ]
 
     def _edit(self, action: dict[str, Any]) -> str:
         """Change a widget's details directly (the control panel's Edit form)."""
@@ -459,6 +488,9 @@ class Store:
             widget["dx"] = self._shift(_to_int(action["dx"], "Shift"), 1900)
         if action.get("dy") is not None:
             widget["dy"] = self._shift(_to_int(action["dy"], "Shift"), 1060)
+        if action.get("scale") is not None:
+            widget["scale"] = round(max(0.25, min(5.0, _to_num(action["scale"], "Size", positive=True) / 100)), 3)
+            self.rects.pop(widget["id"], None)
         if (widget.get("dx", 0), widget.get("dy", 0)) != (old_x, old_y):
             self._moved(widget, widget.get("dx", 0) - old_x, widget.get("dy", 0) - old_y)
             widget["placed_at"] = time.time()
@@ -797,7 +829,24 @@ class Store:
         self.widgets[widget["id"]] = widget
         return f"Added “{title}”"
 
-    def replace_design(self, old_id: str, design: dict[str, Any]) -> str:
+    def revert_design(self, ref: Any, to: str) -> str:
+        """Go back to an earlier look of a custom widget, exactly as it was. Instant and free."""
+        try:
+            design = self.library.items.get(self.find(ref, "custom")["template"])
+        except ActionError:
+            design = self.library.find(ref)
+        if design is None or design.get("pending"):
+            raise ActionError(f"There is no custom widget called “{ref}”.")
+        history = list(design.get("history") or [])
+        if not history:
+            raise ActionError(f"“{design['name']}” has no earlier look to go back to.")
+        target, rest = (history[0], []) if to == "original" else (history[-1], history[:-1])
+        self.replace_design(design["id"], target, history=rest)
+        which = "its original look" if to == "original" else "its previous look"
+        self._undo[-1]["label"] = did = f"Put “{design['name']}” back to {which}"
+        return did
+
+    def replace_design(self, old_id: str, design: dict[str, Any], history: list | None = None) -> str:
         """Swap a saved design for a new version of itself. Numbers on screen carry over. Can be undone."""
         old = self.library.items.get(old_id)
         if old is None:
@@ -805,6 +854,11 @@ class Store:
         before = copy.deepcopy(self.widgets)
         fresh = {k: v for k, v in design.items() if k not in ("pending", "replaces", "id")}
         fresh["name"] = old["name"]
+        if history is None:
+            # Remember earlier looks: always the very first one, plus the latest few.
+            history = list(old.get("history") or []) + [{k: v for k, v in old.items() if k not in ("history", "id")}]
+            history = history[:1] + history[1:][-5:]
+        fresh["history"] = history
         self.library.save(fresh)
         defaults = fresh.get("default_data") or {}
         for widget in self.widgets.values():

@@ -72,9 +72,10 @@ Hold the talk key, say what you want, let go. Or type the same thing in the box.
 - "Start a poll: next game, Dota or chess?" then "two votes for Dota"
 - "Sub goal of 100, we're at 64" · "put up a note saying back at 9"
 - "Hide the trades" · "move the timer to the bottom right" · "undo"
+- "Make the win streak twice as big" · "as wide as my face cam" · "back to normal size"
 - "Put the win streak flush in the top left" · "right above my face cam" · "a little lower" · "put it back where it was"
 
-The Activity list shows what it heard and what it did. **Undo** reverses the last thing.
+The Activity list shows what it heard and what it did. Requests are carried out one at a time in the order you said them, so you can keep talking while a slow one (designing a widget) finishes. **Undo** reverses the last thing.
 
 **Good to know**
 
@@ -148,6 +149,8 @@ It takes up to a minute and costs roughly 10 to 20 cents, once. After that it's 
 
 - To see a new widget before your viewers do, turn on **Approve newly designed widgets before they go on stream** under **Settings and updates**. A new design then appears in the control panel first, exactly as it will look, with **Approve and show on stream** and **Discard** buttons. Only that click can put it live; asking by voice can't skip it.
 - To change how one looks, just say it: "make the flame blue", "bigger numbers on the win streak", "add a crown at ten". It takes up to a minute and costs about the same as a new one (10 to 20 cents). The numbers on screen carry over, and **undo** brings the old look back. With approval switched on, the new look waits in the control panel first while the old one stays on stream.
+- Producer keeps the original look and the last few looks of each custom widget. "Put it back how it was" or "go back to the original" restores one exactly, at once and for free.
+- Making the whole widget bigger or smaller is instant and free too; only a change to the look itself needs a redesign.
 - If you don't like how one came out, say **undo** and ask again with more detail.
 - **Delete** in Saved custom widgets removes one for good (Undo brings it back).
 - Custom widgets run in a locked frame on the overlay: no internet, no sound, no files, and no way to reach the control panel, OBS or your PC. They receive their own numbers and nothing else.

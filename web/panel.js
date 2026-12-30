@@ -202,7 +202,8 @@
     const title = field("Name", w.title, { max: 40 });
     const dx = field("Nudge right (pixels, negative = left)", w.dx || 0, { number: true });
     const dy = field("Nudge down (pixels, negative = up)", w.dy || 0, { number: true });
-    form.append(title.wrap, dx.wrap, dy.wrap);
+    const size = field("Size (percent, 100 = normal)", Math.round((w.scale || 1) * 100), { number: true });
+    form.append(title.wrap, size.wrap, dx.wrap, dy.wrap);
     const out = [];   // pieces of one widget.edit action
     const extra = []; // other actions to send (trades, custom data)
     if (editors[w.kind]) editors[w.kind](form, w, out, extra);
@@ -213,7 +214,8 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       let ok = await send(Object.assign(
-        { type: "widget.edit", id: w.id, title: title.input.value, dx: Number(dx.input.value || 0), dy: Number(dy.input.value || 0) },
+        { type: "widget.edit", id: w.id, title: title.input.value, dx: Number(dx.input.value || 0), dy: Number(dy.input.value || 0),
+          scale: Number(size.input.value || 100) },
         ...out.map((f) => f())
       ));
       for (const make of extra) {
@@ -682,6 +684,7 @@
     else if (VOICE_STATES[voice.state]) status = VOICE_STATES[voice.state];
     else if (brain.designing) status = "Designing “" + brain.designing + "”… this can take up to a minute.";
     else if (brain.busy) status = "Thinking…";
+    if (brain.waiting) status += " (" + brain.waiting + " more request" + (brain.waiting > 1 ? "s" : "") + " waiting their turn)";
     else if (!voice.ready) status = "Voice isn't ready yet. You can type requests below.";
     else if (!voice.talk_key_set) status = "Pick a talk key below, or type a request.";
     else status = "Hold " + voice.talk_key + " and talk, or type a request.";

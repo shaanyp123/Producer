@@ -30,6 +30,10 @@ MAX_REQUEST_CHARS = 600
 # US dollars per million tokens (input, output), from Anthropic's pricing page.
 # Cache reads/writes are priced as a fraction of the input price.
 SMART_MODEL = "claude-sonnet-5-6"
+# Said to nobody in particular. Not worth a request, and never a reason to change anything.
+JUST_A_REMARK = {"perfect", "nice", "great", "good", "cool", "awesome", "thanks", "thank you", "ok", "okay",
+                 "thats good", "that's good", "thats better", "that's better", "looks good", "that works",
+                 "there we go", "got it", "sweet"}
 MAX_NOTES = 2000
 RECENT_SECONDS = 15 * 60
 
@@ -75,6 +79,17 @@ scaled down: multiply what you measure so the full width is 1920) and place the 
 overlapping. Use shift_right / shift_down only for small relative changes ("a little lower", "a bit more"). \
 Use position only for a plain "move it to the bottom right". Do not combine position with place_ in one call. \
 If a widget has no on_screen entry yet, nudge instead.
+- Size. "Bigger", "smaller", "twice the size", "as big as my face cam", "cover X with it" are about size and \
+place, not design: use size_percent or set_width (and place_left / place_top in the same call), which are \
+instant and free. To cover something, match its width and put the widget's corner on its corner. Never \
+restyle a custom widget just to change its overall size.
+- custom_widget_restyle is slow and costs money. Use it only when the look itself must change (colours, \
+layout, wording, one part bigger relative to the rest). If the streamer says not to redesign, or the recent \
+list shows a redesign of that widget is already waiting for approval, do not start another one. To go back to \
+how a custom widget looked before ("back to how it was", "the original one", "undo the redesign") use \
+custom_widget_revert, never a new restyle from memory.
+- A remark that asks for nothing ("perfect", "thanks", "nice", "that's better") needs no tool: reply with a \
+couple of words and change nothing.
 - Trades are only what the streamer tells you. A percent or dollar result is worked out for you from entry \
 and exit prices; never estimate one. Options prices are per share (the premium).
 - Starting or stopping the stream is never done by you: obs_request_stream only asks the streamer to \
@@ -152,6 +167,8 @@ TOOLS = [
           {"widget": _S, "new_title": _S, "position": _POSITION, "visible": _B, "text": _S,
            "shift_right": {**_I, "description": "Nudge it this many pixels right from where it is now (negative = left). The picture is 1920 wide. 'A bit' is about 30, 'a lot' about 150."},
            "shift_down": {**_I, "description": "Nudge it this many pixels down from where it is now (negative = up). The picture is 1080 tall."},
+           "size_percent": {**_N, "description": "Make the whole widget bigger or smaller, instantly. 100 is its normal size, 200 is twice as big."},
+           "set_width": {**_I, "description": "Resize the whole widget so it is exactly this many pixels wide on the 1920x1080 picture, keeping its shape. Use to match the size of something on screen."},
            "place_left": {**_I, "description": "Put the widget's left edge exactly this many pixels from the left of the 1920x1080 picture. 0 is flush against the left edge; 1920 minus its width is flush against the right."},
            "place_top": {**_I, "description": "Put the widget's top edge exactly this many pixels from the top. 0 is flush against the top; 1080 minus its height is flush against the bottom."},
            "reset_shift": {**_B, "description": "Put it back exactly on its usual spot."}}, ["widget"]),
@@ -162,6 +179,8 @@ TOOLS = [
           {"name": {**_S, "description": "Short name, 1-3 words."}, "description": {**_S, "description": "Everything the designer needs: what it shows, how it should look and behave, starting values."}}, ["name", "description"]),
     _tool("custom_widget_restyle", "Change how an existing custom widget looks or behaves: colours, size, layout, animation, wording, adding or removing a part. Slow (up to a minute) and costs like making a new one. Not for changing the values it shows.",
           {"widget": {**_S, "description": "The custom widget's name."}, "change": {**_S, "description": "Exactly what should be different, in full."}}, ["widget", "change"]),
+    _tool("custom_widget_revert", "Put a custom widget's look back exactly as it was before: its previous look, or its original look from when it was first made. Instant and free.",
+          {"widget": _S, "to": {"type": "string", "enum": ["previous", "original"]}}, ["widget", "to"]),
     _tool("custom_widget_show", "Show a saved custom widget on the overlay.",
           {"name": _S, "position": _POSITION, "fresh_start": {**_B, "description": "Reset its data to the starting values."}}, ["name"]),
     _tool("custom_widget_update", "Change what a custom widget shows. data holds only the keys to change, following the widget's data_notes.",
@@ -218,7 +237,8 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name == "widget_change":
         return {"type": "widget.update", "id": g("widget"), "title": g("new_title"), "slot": g("position"), "visible": g("visible"), "text": g("text"),
                 "shift_x": g("shift_right"), "shift_y": g("shift_down"), "reset_shift": g("reset_shift"),
-                "place_left": g("place_left"), "place_top": g("place_top")}
+                "place_left": g("place_left"), "place_top": g("place_top"),
+                "size_percent": g("size_percent"), "set_width": g("set_width")}
     if name == "widget_remove":
         return {"type": "widget.remove", "id": g("widget")}
     if name == "discord_widget":
@@ -244,7 +264,7 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "obs.stream", "active": g("live")}
     if name == "undo":
         return {"type": "undo"}
-    if name in ("custom_widget_create", "custom_widget_restyle", "remember_note"):
+    if name in ("custom_widget_create", "custom_widget_restyle", "custom_widget_revert", "remember_note"):
         return {"type": name}  # handled by the brain itself, not as a plain action
     raise ActionError(f"Unknown tool {name}.")
 
@@ -257,6 +277,8 @@ def _summary(widget: dict[str, Any]) -> dict[str, Any]:
     out["position"] = widget.get("slot")
     if widget.get("on_screen"):
         out["on_screen"] = widget["on_screen"]
+    if widget.get("scale", 1) != 1:
+        out["size_percent"] = round(widget["scale"] * 100)
     kind = widget["kind"]
     if kind == "counter":
         out["parts"] = {item["label"] or "value": item["value"] for item in widget["items"]}
@@ -271,7 +293,7 @@ def _summary(widget: dict[str, Any]) -> dict[str, Any]:
     elif kind == "note":
         out["text"] = widget["text"]
     elif kind == "custom":
-        out.update(data=widget.get("data"), data_notes=widget.get("data_notes", ""))
+        out.update(data=widget.get("data"), data_notes=widget.get("data_notes", ""), earlier_looks_kept=widget.get("earlier_looks", 0))
     elif kind == "trades":
         out["open_trades"] = [f"{t['label']} @ {t['entry']:g}" for t in widget["trades"] if t["exit"] is None]
         out["record"] = f"{widget['wins']}W-{widget['losses']}L"
@@ -328,6 +350,8 @@ class Brain:
         self.smart = lambda: False
         self._recent: deque[tuple[float, str, str]] = deque(maxlen=6)
         self._said = ""
+        self._lock = asyncio.Lock()
+        self.waiting = 0  # requests said while an earlier one is still being carried out
 
         async def no_look(width: int = 960) -> str | None:
             return None
@@ -353,6 +377,7 @@ class Brain:
             "problem": self.problem,
             "busy": self.busy,
             "designing": self.designing,
+            "waiting": self.waiting,
             "cost": round(self.cost, 4),
             "requests": self.requests,
         }
@@ -364,17 +389,27 @@ class Brain:
         text = re.sub(r"\s+", " ", text or "").strip()[:MAX_REQUEST_CHARS]
         if not text:
             raise ActionError("I didn't catch anything.")
-        self.busy = True
-        self._said = text
+        if re.sub(r"[^a-z' ]", "", text.lower()).strip() in JUST_A_REMARK:
+            self.core.store.add_log("(nothing to do)", source=source, heard=text)
+            await self.core.notify()
+            return "(nothing to do)"
+        self.waiting += 1
         await self.core.notify()
-        try:
-            did = await self._ask_claude(text)
-        except _Unreachable as err:
-            did = await self._offline(text, str(err))
-        except ActionError as err:
-            did = str(err)
-        finally:
-            self.busy = False
+        # One request at a time, in the order they were said. A slow one (designing a
+        # widget) holds the next until it is done, so they can't trip over each other.
+        async with self._lock:
+            self.waiting -= 1
+            self.busy = True
+            self._said = text
+            await self.core.notify()
+            try:
+                did = await self._ask_claude(text)
+            except _Unreachable as err:
+                did = await self._offline(text, str(err))
+            except ActionError as err:
+                did = str(err)
+            finally:
+                self.busy = False
         self.core.store.add_log(did, source=source, heard=text)
         self._recent.append((time.time(), text, did))
         await self.core.notify()
@@ -451,6 +486,8 @@ class Brain:
                         line = await self._design(args)
                     elif block.name == "custom_widget_restyle":
                         line = await self._restyle(args)
+                    elif block.name == "custom_widget_revert":
+                        line = self.core.store.revert_design(args.get("widget"), "original" if args.get("to") == "original" else "previous")
                     elif block.name == "remember_note":
                         note = re.sub(r"\s+", " ", str(args.get("text") or "")).strip()[:200]
                         if not note:

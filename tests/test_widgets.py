@@ -149,3 +149,23 @@ def test_exact_placement_uses_the_overlays_measurements():
     assert (w["dx"], w["dy"]) == (-32, -126) and "0 from the left, 0 from the top" in did
     s.apply({"type": "widget.update", "id": "deaths", "place_left": 1920 - 240})       # flush right, straight after
     assert w["dx"] == 1680 - 32 and s.on_screen("deaths")["left"] == 1680 and w["placed_at"] > 0
+
+
+def test_resizing_and_same_spot():
+    import json
+    s = Store()
+    s.apply({"type": "widget.create", "kind": "counter", "title": "Deaths", "slot": "bottom-left"})
+    s.measure(json.dumps({"type": "rects", "rects": {"deaths": [32, 900, 200, 100]}}))
+    # "make it as wide as my face cam (400) and put it on top of it", in one go
+    s.apply({"type": "widget.update", "id": "deaths", "set_width": 400, "place_left": 0, "place_top": 780})
+    w = s.find("deaths")
+    assert w["scale"] == 2.0 and s.on_screen("deaths") == {"left": 0, "top": 780, "width": 400, "height": 200}
+    s.measure(json.dumps({"type": "rects", "rects": {"deaths": [0, 780, 400, 200]}}))
+    s.apply({"type": "widget.update", "id": "deaths", "size_percent": 100})
+    assert w["scale"] == 1.0 and s.on_screen("deaths")["width"] == 200
+    with pytest.raises(ActionError, match="already in the bottom left"):
+        s.apply({"type": "widget.update", "id": "deaths", "slot": "bottom-left"})
+    w = s.find("deaths")
+    assert s.on_screen("deaths")                                   # still measured, so it can be placed exactly next
+    s.apply({"type": "widget.update", "id": "deaths", "size_percent": 99999})
+    assert w["scale"] == 5.0

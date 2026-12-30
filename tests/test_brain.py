@@ -406,3 +406,50 @@ def test_nudging_a_widget_and_the_streamers_words_reach_the_designer(tmp_path):
     assert w["dy"] == -1060                                        # can't be pushed off to nowhere
     run(b.handle("put it back", "voice"))
     assert (core.store.find("win streak")["dx"], core.store.find("win streak")["dy"]) == (0, 0)
+
+
+def test_going_back_to_an_earlier_look_is_exact_and_free(tmp_path):
+    v2 = "<b>v2</b><script>function render(d){}</script>"
+    v3 = "<b>v3</b><script>function render(d){}</script>"
+    b, core = design_rig(
+        [reply(tool("custom_widget_create", name="Win Streak", description="flame")),
+         reply(tool("custom_widget_restyle", widget="Win Streak", change="bigger")),
+         reply(tool("custom_widget_restyle", widget="Win Streak", change="huge")),
+         reply(tool("custom_widget_revert", widget="Win Streak", to="previous")),
+         reply(tool("custom_widget_revert", widget="Win Streak", to="original")),
+         reply(tool("custom_widget_revert", widget="Win Streak", to="original")), reply(text("It's already the original."), stop="end_turn")],
+        [design_reply(), design_reply(html=v2), design_reply(html=v3)], tmp_path)
+    run(b.handle("make a win streak", "voice"))
+    v1 = core.store.library.items["win-streak"]["html"]
+    run(b.handle("bigger", "voice")); run(b.handle("huge", "voice"))
+    html = lambda: core.store.overlay_view()["widgets"][0]["html"]
+    assert html() == v3
+    assert run(b.handle("go back one", "voice")) == "Put “Win Streak” back to its previous look" and html() == v2
+    assert run(b.handle("back to how it was at the start", "voice")).endswith("original look") and html() == v1
+    assert len(b.client.design_calls) == 3                         # going back never pays for a new design
+    run(b.handle("original again", "voice"))
+    assert html() == v1
+    assert "history" not in core.store.overlay_view()["widgets"][0] and "history" not in str(core.store.library.view())
+
+
+def test_remarks_cost_nothing_and_requests_take_turns():
+    b, core = make(reply(tool("counter_create", title="Deaths")), reply(tool("counter_change", counter="Deaths", amount=1)))
+    assert run(b.handle("Perfect.", "voice")) == "(nothing to do)" and not b.client.calls and not core.store.widgets
+    order = []
+    real = b._ask_claude
+
+    async def slow(text):
+        order.append("start " + text)
+        await asyncio.sleep(0.05 if "counter" in text else 0)
+        result = await real(text)
+        order.append("end " + text)
+        return result
+
+    b._ask_claude = slow
+
+    async def both():
+        await asyncio.gather(b.handle("death counter", "voice"), b.handle("add one", "voice"))
+
+    asyncio.run(both())
+    assert order == ["start death counter", "end death counter", "start add one", "end add one"]
+    assert core.store.find("deaths")["items"][0]["value"] == 1
