@@ -256,6 +256,25 @@ async function main() {
   say();
 
   // ---- listening ------------------------------------------------------------
+  // Clues about packets that would not decode: sizes, the first two bytes (a
+  // format marker, not sound) and where in a turn they came. No audio is kept.
+  const clues = { bad: new Map(), good: new Map() };
+  function clue(kind, key) {
+    clues[kind].set(key, (clues[kind].get(key) || 0) + 1);
+  }
+  function describe(kind, stats, opus, error) {
+    const size = opus.length <= 3 ? `${opus.length} bytes` : opus.length < 20 ? "4-19 bytes" : opus.length < 120 ? "20-119 bytes" : "120+ bytes";
+    clue(kind, "size " + size);
+    clue(kind, "starts " + opus.subarray(0, 2).toString("hex"));
+    clue(kind, stats.inTurn < 5 ? "packet 1-5 of a turn" : stats.inTurn < 25 ? "packet 6-25 of a turn" : "later in a turn");
+    const gap = performance.now() - stats.lastPacketAt;
+    clue(kind, gap < 45 ? "right after the previous packet" : gap < 300 ? "after a short gap" : "after a long gap");
+    if (error) clue(kind, "error: " + String(error.message || error).slice(0, 60));
+  }
+  function top(kind) {
+    return [...clues[kind].entries()].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([key, count]) => `${key} ×${count}`).join("; ");
+  }
+
   const speakers = new Map(); // user id -> stats
   const ignoredBots = new Set();
   let nextNumber = 1;
@@ -288,6 +307,8 @@ async function main() {
       decodeMs: 0,
       loudest: 0,
       turns: 0,
+      inTurn: 0,
+      lastPacketAt: 0,
       codec: new OpusScript(48000, 2, OpusScript.Application.AUDIO),
     };
     speakers.set(userId, stats);
@@ -303,9 +324,13 @@ async function main() {
         for (let i = 0; i < samples.length; i += 16) peak = Math.max(peak, Math.abs(samples[i]));
         stats.loudest = Math.max(stats.loudest, peak / 32768);
         stats.packets++;
-      } catch {
+        if (stats.packets % 10 === 0) describe("good", stats, opus);
+      } catch (error) {
         stats.badPackets++;
+        describe("bad", stats, opus, error);
       }
+      stats.inTurn++;
+      stats.lastPacketAt = performance.now();
       stats.decodeMs += performance.now() - started;
     });
     stream.on("error", () => stats.badPackets++);
@@ -316,6 +341,7 @@ async function main() {
     const stats = speakers.get(userId);
     if (stats) {
       stats.turns++;
+      stats.inTurn = 0;
       say(`  ● ${stats.name} is talking`);
     }
   });
@@ -344,6 +370,8 @@ async function main() {
       ),
       `Decryption failures: ${debug.decryptFailures}   key changes handled: ${debug.transitions}   restarts of the encryption session: ${debug.reinitialised}   dropped connections: ${disconnects}`,
       ...debug.other.map((line) => "Note: " + line),
+      `Bad packet clues: ${top("bad") || "none"}`,
+      `Good packet clues (1 in 10 sampled): ${top("good") || "none"}`,
       `Processor use: ${percent.toFixed(1)}% of one thread just now, ${peakCpu.toFixed(1)}% at most (your PC has 16 threads)`,
       `Memory: ${(process.memoryUsage.rss() / 1e6).toFixed(0)} MB`,
     ];
