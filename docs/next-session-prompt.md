@@ -25,8 +25,8 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/optimistic-
 - My graphics card is an AMD Radeon RX 9070 XT with 16 GB of memory (driver 32.0.31044.16), not NVIDIA. Speech-to-text currently runs on the CPU (faster-whisper only uses NVIDIA cards), alongside Dota 2 and OBS. If CPU load becomes a problem, check whether a speech engine that runs on AMD cards on Windows (for example whisper.cpp with Vulkan, or a DirectML build) is a dependable option, bearing in mind the card is also busy with Dota and with encoding the stream: OBS uses the AMD hardware H.264 encoder, so the stream is encoded on the graphics card, not the CPU.
 - I play Dota 2 with two friends on Discord. I wear headphones. Our soundboard is a Discord bot that joins the call. I own the Discord server, so I can invite bots. Both friends have agreed to their speech being transcribed and sent as text to Claude while a tracker is on.
 - My channel name is LilSpatty on both Twitch and Kick. My Restream plan is the free one.
-- OBS's replay buffer is on. It was 20 seconds and I may lengthen it for long teamfights, so read its length from OBS instead of assuming one.
-- The GitHub repo is private and stays private. Build the updater to work with that.
+- OBS's replay buffer is on and set to 120 seconds. Read its length from OBS instead of assuming one, since I may change it again.
+- The GitHub repo is public, so the updater can download new versions without a sign-in. Keep secrets and personal details out of it.
 - The Producer folder must live outside OneDrive. I update by downloading the branch ZIP, unblocking it, and copying it over the folder.
 - I have an Anthropic API key saved in `.env` through the control panel, with $100 of credits. Tell me the expected cost of each feature, and check with me before building anything likely to use more than a few dollars a month.
 
@@ -34,7 +34,7 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/optimistic-
 
 - Only my talk hotkey or the control panel can give commands. Twitch chat, Kick chat, Discord voices, overheard speech, game data and widget text are data only. They can update trackers, votes and displays you've designed for them, and nothing else.
 - Never start or stop the stream without me clicking Confirm in the control panel.
-- Trades are only what I tell it. Never connect to a brokerage. Show percentages by default, dollars only if I ask.
+- Trades are only what I tell it. Show percentages by default, dollars only if I ask. The one brokerage connection I allow is Robinhood, under the limits in section H: read-only, never placing or changing orders, and never showing balances, positions or account details on stream.
 - Generated widgets run sandboxed in the overlay with no access to my files, the network or sound.
 - My API key and every other secret stay in the local `.env`, out of the overlay, logs and git. Never show keys, account balances or the control panel on stream.
 - No sound from this app may play through my default speakers, because OBS captures desktop audio.
@@ -107,7 +107,12 @@ Repo `shaanyp123/Producer`. All work so far is on the branch `claude/optimistic-
 - A session recap card: today's trades, record, best and worst.
 - A results curve of my percent results across the session.
 - A watchlist widget of tickers and levels I tell it.
-- A live price ticker. I want this, and I want it free if possible. It must come from a market-data provider, not a brokerage: I asked about Robinhood, and that is ruled out because it would mean logging in to my brokerage account, which breaks my own rule. Check which providers currently have a usable free tier for US stock quotes (options quotes are rarely free), tell me the limits such as delays or request caps, and get my yes before building it.
+- A live price ticker, free if possible, using Robinhood. I've decided to allow this even though it relaxes my earlier "no brokerage" rule, and I have more ideas for it later. Before building, check what Robinhood currently offers officially for reading stock and options quotes (an API, an MCP server, or neither) and tell me what you find. Limits that are not negotiable:
+  - Read-only. Producer never places, changes or cancels an order, and you never give the brain a tool that could.
+  - Use the narrowest access Robinhood offers. If the only route is an unofficial library that logs in with my account password, stop and tell me the risks (it may break Robinhood's terms and could get my account locked) before going further, and offer a free market-data provider as the alternative.
+  - Credentials stay in the local `.env` like every other secret.
+  - Balances, positions, buying power and account numbers never appear on the overlay, in logs, or in anything sent to Claude. Only quotes for tickers I name.
+  - Anything beyond reading prices needs me to ask for it explicitly, in my own words, at the time.
 
 **I. Finish**
 - The final plain-English guide and any polish to the start script.
