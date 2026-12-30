@@ -84,8 +84,12 @@ place, not design: use size_percent or set_width (and place_left / place_top in 
 instant and free. To cover something, match its width and put the widget's corner on its corner. Never \
 restyle a custom widget just to change its overall size.
 - custom_widget_restyle is slow and costs money. Use it only when the look itself must change (colours, \
-layout, wording, one part bigger relative to the rest). If the streamer says not to redesign, or the recent \
-list shows a redesign of that widget is already waiting for approval, do not start another one. To go back to \
+layout, wording, one part bigger relative to the rest). If the streamer says not to redesign, do not. \
+redesigns_waiting_for_approval in <state> lists the widgets with a new look waiting for the streamer's click \
+right now; do not start another redesign of a widget in that list, and say so briefly. If the list is empty, \
+nothing is waiting, whatever <recent> says (approvals happen in the control panel and do not appear there). \
+When one request asks for several things, do every one of them: a resize does not replace a requested \
+change of colour. To go back to \
 how a custom widget looked before ("back to how it was", "the original one", "undo the redesign") use \
 custom_widget_revert, never a new restyle from memory.
 - A remark that asks for nothing ("perfect", "thanks", "nice", "that's better") needs no tool: reply with a \
@@ -423,7 +427,12 @@ class Brain:
     def _context(self) -> str:
         obs = self.core.obs
         store = self.core.store
+        waiting = [
+            (store.library.items.get(d.get("replaces") or "") or d)["name"]
+            for d in store.library.items.values() if d.get("pending")
+        ]
         state: dict[str, Any] = {
+            "redesigns_waiting_for_approval": waiting,
             "widgets": [
                 _summary({**store._with_design(w), "on_screen": store.on_screen(w["id"]) if w.get("visible", True) else None})
                 for w in store.widgets.values()
@@ -552,6 +561,7 @@ class Brain:
             self.designing = None
         self._count(response)
         design["description"] = (old.get("description", "") + " Later change: " + change)[:1500]
+        design["last_request"] = f"{change} (the streamer's words: {self._said[:300]})"
         if self.needs_approval():
             store.library.save({**design, "name": f"{old['name']} new look"[:40], "pending": True, "replaces": old["id"]})
             return f"Redesigned “{old['name']}”. The new look is waiting for you to approve it in the control panel"
@@ -564,7 +574,8 @@ class Brain:
         if design is None or self.client is None:
             return
         try:
-            note = await self._check_on_stream(design_id, design.get("description", ""), offer=True)
+            asked = design.get("last_request") or design.get("description", "")
+            note = await self._check_on_stream(design_id, asked, offer=True)
         except Exception:
             return
         if note:

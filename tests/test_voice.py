@@ -160,3 +160,21 @@ def test_a_false_key_release_does_not_end_the_request(tmp_path, monkeypatch):
         assert v.state == "idle" and rig.heard == ["1.5s of audio"]        # one request, both halves
 
     asyncio.run(go())
+
+
+def test_tap_to_talk_and_the_record_of_the_last_hold(tmp_path):
+    async def go():
+        rig = Rig(tmp_path)
+        v = rig.voice
+        v.loop = asyncio.get_running_loop()
+        rig.config.set("talk_key", "f9")
+        rig.config.set("talk_mode", "tap")
+        v._key_down(key(name="f9")); v._key_up(key(name="f9"))      # tap: starts, and letting go does nothing
+        rig.speak(1)
+        assert v.state == "listening"
+        v._key_down(key(name="f9")); v._key_up(key(name="f9"))      # second tap finishes
+        await asyncio.sleep(0.2)
+        assert rig.heard == ["1.0s of audio"] and v.last_hold["ended_by"] == "second tap"
+        assert v.view()["last_hold"]["false_releases"] == 0
+
+    asyncio.run(go())

@@ -202,6 +202,9 @@ Compare what you see with what was asked. Look for: the requested thing not actu
 changed; a part missing or cut off; text too small to read; empty see-through space around the panel; \
 anything broken.
 
+Judge only the request given under "What was asked". Earlier requests are already settled; do not revisit \
+them, and do not flag anything the streamer did not ask about unless it is plainly broken.
+
 - If it matches what was asked, answer looks_right true and leave html, default_data_json and data_notes as \
 empty strings. Do not redo a widget that is fine; small matters of taste are not a reason to change it.
 - If it clearly misses, answer looks_right false, say what is wrong in one sentence, and return the complete \

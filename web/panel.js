@@ -691,6 +691,7 @@
     if (brain.waiting) status += " (" + brain.waiting + " more request" + (brain.waiting > 1 ? "s" : "") + " waiting their turn)";
     else if (!voice.ready) status = "Voice isn't ready yet. You can type requests below.";
     else if (!voice.talk_key_set) status = "Pick a talk key below, or type a request.";
+    else if (voice.talk_mode === "tap") status = "Tap " + voice.talk_key + ", talk, tap again. Or type a request.";
     else status = "Hold " + voice.talk_key + " and talk, or type a request.";
     $("voice-status").textContent = status;
     // The badge in the header: visible from across the room while something is in progress.
@@ -710,6 +711,12 @@
     $("api-key-form").hidden = brain.ready;
 
     $("talk-key").textContent = voice.talk_key;
+    if (document.activeElement !== $("talk-mode")) $("talk-mode").value = voice.talk_mode || "hold";
+    const hold = voice.last_hold;
+    $("last-hold").textContent = hold
+      ? "Last time it listened for " + hold.seconds + " seconds and stopped because: " + hold.ended_by +
+        (hold.false_releases ? ". The key wrongly reported a release " + hold.false_releases + " time(s) and was ignored." : ".")
+      : "";
     $("set-talk-key").textContent = capturing === "talk" ? "Cancel" : "Change";
     const mic = $("microphone");
     const names = ["", ...voice.microphones];
@@ -791,6 +798,7 @@
   $("set-talk-key").addEventListener("click", () =>
     post("/api/voice", { op: voiceState.capturing === "talk" ? "cancel" : "set_talk_key" })
   );
+  $("talk-mode").addEventListener("change", () => post("/api/voice", { op: "talk_mode", mode: $("talk-mode").value }));
   $("always-listen").addEventListener("click", () =>
     post("/api/voice", { op: "always_listen", on: !voiceState.always_listen })
   );

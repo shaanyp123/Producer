@@ -9,6 +9,7 @@ from typing import Any
 
 DEFAULTS: dict[str, Any] = {
     "talk_key": None,        # e.g. "f9" or "mouse:x2"; chosen in the control panel
+    "talk_mode": "hold",     # hold = talk while the key is held; tap = press once to start, again to finish
     "counter_keys": {},      # key name -> {"id": widget id, "item": part number, "delta": +1 or -1}
     "always_listen": True,   # background listening for trackers (only runs while a tracker exists)
     "microphone": None,      # device name; None means "find the Yeti, else Windows default"

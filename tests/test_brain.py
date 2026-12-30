@@ -453,3 +453,19 @@ def test_remarks_cost_nothing_and_requests_take_turns():
     asyncio.run(both())
     assert order == ["start death counter", "end death counter", "start add one", "end add one"]
     assert core.store.find("deaths")["items"][0]["value"] == 1
+
+
+def test_what_is_waiting_for_approval_comes_from_the_state_not_from_memory(tmp_path):
+    b, core = design_rig(
+        [reply(tool("custom_widget_create", name="Win Streak", description="flame")),
+         reply(tool("custom_widget_restyle", widget="Win Streak", change="purple")), reply(text("ok"), stop="end_turn"), reply(text("ok"), stop="end_turn")],
+        [design_reply(), design_reply()], tmp_path)
+    run(b.handle("make a win streak", "voice"))
+    b.needs_approval = lambda: True
+    run(b.handle("purple flame", "voice"))
+    assert core.store.library.items["win-streak-new-look"]["last_request"].startswith("purple")
+    run(b.handle("what now", "voice"))
+    assert '"redesigns_waiting_for_approval": ["Win Streak"]' in b.client.calls[2]["messages"][0]["content"]
+    core.store.library.delete("win-streak-new-look")                 # approved or discarded in the panel
+    run(b.handle("and now", "voice"))
+    assert '"redesigns_waiting_for_approval": []' in b.client.calls[3]["messages"][0]["content"]

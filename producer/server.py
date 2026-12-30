@@ -293,6 +293,8 @@ def create_app(
                 voice.begin_capture("counter", {"id": widget["id"], "item": item, "delta": delta})
             elif op == "cancel":
                 voice.cancel_capture()
+            elif op == "talk_mode" and body.get("mode") in ("hold", "tap"):
+                voice.config.set("talk_mode", body["mode"])
             elif op == "clear_counter_key":
                 voice.clear_counter_key(str(body.get("key")))
             elif op == "always_listen":

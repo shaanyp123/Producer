@@ -132,6 +132,9 @@ class Voice:
         # is still held. So a release only counts once the key has really been up this long.
         self.release_grace = 0.25
         self._release_watch = False
+        # How the last request was recorded, shown in the panel to help spot a misbehaving key.
+        self.last_hold: dict[str, Any] | None = None
+        self._false_releases = 0
         self._recording = False
         self._chunks: list[Any] = []
         self._pre_roll: deque = deque()
@@ -154,6 +157,8 @@ class Voice:
             "background_on": self.background_on,
             "talk_key": key_label(self.config["talk_key"]),
             "talk_key_set": bool(self.config["talk_key"]),
+            "talk_mode": self.config["talk_mode"],
+            "last_hold": self.last_hold,
             "capturing": self.capture["what"] if self.capture else None,
             "capturing_for": (self.capture or {}).get("action"),
             "counter_keys": [{"key": k, "label": key_label(k), **v} for k, v in keys.items()],
@@ -289,7 +294,7 @@ class Voice:
                 while self._pre_roll_samples - len(self._pre_roll[0]) > PRE_ROLL_SECONDS * SAMPLE_RATE:
                     self._pre_roll_samples -= len(self._pre_roll.popleft())
         if too_long:
-            self._stop_talking()
+            self._stop_talking("90 second limit")
         if sentence is not None and self._background_jobs < MAX_BACKGROUND_JOBS:
             self._background_jobs += 1
             asyncio.run_coroutine_threadsafe(self._overheard(sentence), self.loop)
@@ -346,11 +351,17 @@ class Voice:
         self.state = "listening"
         self._notify()
 
-    def _stop_talking(self) -> None:
+    def _stop_talking(self, why: str = "key released") -> None:
         with self._lock:
             if not self._recording:
                 return
             self._recording = False
+            self.last_hold = {
+                "seconds": round(time.monotonic() - self._record_started, 1),
+                "ended_by": why,
+                "false_releases": self._false_releases,
+            }
+            self._false_releases = 0
             chunks, self._chunks = self._chunks, []
             self._pre_roll.clear()
             self._pre_roll_samples = 0
@@ -415,7 +426,10 @@ class Voice:
         if self.capture:
             self._assign(key)
         elif key == self.config["talk_key"]:
-            self._start_talking()
+            if self.config["talk_mode"] == "tap" and self._recording:
+                self._stop_talking("second tap")
+            else:
+                self._start_talking()
         elif key in self.config["counter_keys"]:
             entry = self.config["counter_keys"][key]
             action = {"type": "counter.add", "id": entry["id"], "item": entry["item"], "delta": entry["delta"]}
@@ -425,7 +439,7 @@ class Voice:
         if not key:
             return
         self._held.discard(key)
-        if key != self.config["talk_key"]:
+        if key != self.config["talk_key"] or self.config["talk_mode"] == "tap":
             return
         if not self.release_grace:
             self._stop_talking()
@@ -437,10 +451,14 @@ class Voice:
         """Stop listening only when the talk key has truly been up for a moment."""
         step = 0.05
         up_for = 0.0
+        counted = False
         try:
             while self._recording and up_for < self.release_grace:
                 time.sleep(step)
                 held = key in self._held or physically_down(key) is True
+                if held and not counted:
+                    counted = True
+                    self._false_releases += 1  # "released" was reported, but the key is still down
                 up_for = 0.0 if held else up_for + step
         finally:
             self._release_watch = False

@@ -80,7 +80,7 @@ The Activity list shows what it heard and what it did. A yellow **● Working…
 **Good to know**
 
 - Your voice is turned into text on your PC. Only the text is sent to Claude, along with the names of your widgets, scenes and sources. Audio is never saved or sent.
-- The microphone is only kept while the talk key is held. You can pause to think while holding it; one request can be up to 90 seconds.
+- The microphone is only kept while the talk key is held. If holding a key doesn't suit you or your key misbehaves, switch to **Tap to start, tap again to finish** next to the talk key. The line under it shows how long it last listened and why it stopped. You can pause to think while holding it; one request can be up to 90 seconds.
 - Trades are only what you tell it. It never connects to a brokerage. Percent is shown by default; say "show dollars on the trades" to add dollars.
 - Each counter has a **Set +1 key** button. That key adds one instantly and works with no internet.
 - If the internet or Claude is down, widgets stay up, the panel buttons work, and simple requests like "add one death" and "switch to BRB" are still understood.

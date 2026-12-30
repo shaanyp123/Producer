@@ -48,7 +48,12 @@
   <details>
     <summary>Voice settings and cost</summary>
     <p class="setting">Talk key: <strong id="talk-key"></strong>
-      <button id="set-talk-key" class="btn" type="button">Change</button></p>
+      <button id="set-talk-key" class="btn" type="button">Change</button>
+      <select id="talk-mode" aria-label="How the talk key works">
+        <option value="hold">Hold it while I talk</option>
+        <option value="tap">Tap to start, tap again to finish</option>
+      </select></p>
+    <p id="last-hold" class="hint"></p>
     <p class="setting"><label for="microphone">Microphone</label>
       <select id="microphone"></select> <span id="mic-now" class="hint"></span></p>
     <p class="setting"><label for="speech-model">Speech-to-text for the talk key</label>
