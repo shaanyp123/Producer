@@ -135,3 +135,18 @@ def test_update_route(tmp_path):
     assert core.panel_view()["update"]["status"] == "available"
     assert c.post("/api/update", json={"op": "install"}).status_code == 400    # the fake download isn't a ZIP
     assert not restarts
+
+
+def test_discord_token_is_saved_privately(tmp_path, monkeypatch):
+    monkeypatch.delenv("DISCORD_BOT_TOKEN", raising=False)
+    c = client(tmp_path)
+    core = c.app.state.parts["brain"].core
+    assert core.panel_view()["options"]["discord_token_saved"] is False
+    assert c.post("/api/discord-token", json={"token": "hello"}).status_code == 400
+    token = "M" * 26 + ".Gabcd." + "x" * 38
+    assert c.post("/api/discord-token", json={"token": token}).status_code == 200
+    assert f"DISCORD_BOT_TOKEN={token}" in (tmp_path / ".env").read_text()
+    import json
+    assert token not in json.dumps(core.panel_view()) and token not in json.dumps(core.store.overlay_view())
+    assert core.panel_view()["options"]["discord_token_saved"] is True
+    monkeypatch.delenv("DISCORD_BOT_TOKEN", raising=False)

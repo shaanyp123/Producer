@@ -3,6 +3,7 @@
 data/
 # Local Python files
 .venv/
+discord/node_modules/
 __pycache__/
 *.pyc
 .pytest_cache/

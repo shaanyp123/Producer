@@ -7,6 +7,8 @@ refuses requests that come from other websites open in a browser.
 from __future__ import annotations
 
 import asyncio
+import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -94,7 +96,10 @@ def create_app(
     hub.voice = voice
     core.panel_extras["voice"] = voice.view
     brain.needs_approval = lambda: bool(config["approve_new_widgets"])
-    core.panel_extras["options"] = lambda: {"approve_new_widgets": bool(config["approve_new_widgets"])}
+    core.panel_extras["options"] = lambda: {
+        "approve_new_widgets": bool(config["approve_new_widgets"]),
+        "discord_token_saved": bool(os.environ.get("DISCORD_BOT_TOKEN")),  # yes/no only, never the token
+    }
     if updater is not None:
         updater.on_change = hub.broadcast
         core.panel_extras["update"] = updater.view
@@ -243,6 +248,23 @@ def create_app(
             await hub.broadcast()
             return {"did": "OK"}
         except ActionError as err:
+            return refused(err)
+
+    @app.post("/api/discord-token")
+    async def discord_token(request: Request):
+        """Saved to .env like every other secret. It is never sent back to any page."""
+        try:
+            token = (await read_json(request)).get("token")
+            token = token.strip() if isinstance(token, str) else ""
+            if not re.fullmatch(r"[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,}", token) or len(token) > 200:
+                raise ActionError("That doesn't look like a Discord bot token. Copy it again from the Bot page.")
+            if env_path:
+                save_env_value(env_path, "DISCORD_BOT_TOKEN", token)
+            else:
+                os.environ["DISCORD_BOT_TOKEN"] = token
+            await hub.broadcast()
+            return {"did": "Saved."}
+        except (ActionError, ValueError) as err:
             return refused(err)
 
     @app.post("/api/option")

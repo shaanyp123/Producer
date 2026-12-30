@@ -118,6 +118,27 @@ It takes up to a minute and costs roughly 10 to 20 cents, once. After that it's 
 - **Delete** in Saved custom widgets removes one for good (Undo brings it back).
 - Custom widgets run in a locked frame on the overlay: no internet, no sound, no files, and no way to reach the control panel, OBS or your PC. They receive their own numbers and nothing else.
 
+## Discord bot (test stage)
+
+Producer is getting a bot that sits in your Discord voice call and knows who is talking. This first step is only a test: the bot joins, shows who is talking, and leaves. **Nothing is recorded, turned into text, saved or sent to Claude**, and the bot never makes a sound.
+
+Your friends will see the bot in the call. Tell them what it is. When the later features that turn speech into text are built, get their agreement before switching those on.
+
+**One-time setup (about ten minutes, free)**
+
+1. Install **Node.js**: go to https://nodejs.org, download the **LTS** version, and install it with the default choices.
+2. Go to https://discord.com/developers/applications, click **New Application**, name it (for example `Producer`), and click **Create**.
+3. In the left menu click **Bot**, then **Reset Token**, then **Copy**. Leave the three "Privileged Gateway Intents" switches off; the bot doesn't need them.
+4. In the Producer control panel, under **Settings and updates**, paste it into **Discord bot token** and click **Save token**. Treat the token like a password: never paste it anywhere else. It is kept in `.env` on your PC only.
+5. Back on the Discord page, click **OAuth2** in the left menu. Under **OAuth2 URL Generator** tick **bot**. Under **Bot Permissions** tick **View Channels** and **Connect**. Copy the link at the bottom, open it in your browser, pick your server, and click **Authorize**.
+
+**Run the test**
+
+1. Join your usual voice channel, with your friends and the soundboard bot if you can.
+2. Double-click **discord-test.bat** in the Producer folder. The first run installs what it needs (about a minute).
+3. Take turns talking for a few minutes. Have one friend leave and rejoin. Play a soundboard clip.
+4. It stops by itself after 5 minutes (or press Ctrl+C). The result is saved in `data\discord-test-result.txt`, with no names in it.
+
 ## Updating to a newer version
 
 At the bottom of the control panel, under **Settings and updates**:

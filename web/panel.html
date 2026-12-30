@@ -112,6 +112,12 @@
   <h2>Settings and updates</h2>
   <p class="setting">Approve newly designed widgets before they go on stream:
     <button id="approve-new" class="btn" type="button"></button></p>
+  <form id="discord-token-form">
+    <label>Discord bot token <span id="discord-token-state" class="hint"></span>
+      <input id="discord-token" type="password" autocomplete="off" maxlength="200" required>
+    </label>
+    <button class="btn">Save token</button>
+  </form>
   <p class="setting"><span id="update-status" role="status"></span>
     <button id="update-check" class="btn" type="button">Check for updates</button>
     <button id="update-install" class="btn primary" type="button" hidden>Update and restart</button></p>

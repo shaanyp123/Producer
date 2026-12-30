@@ -287,6 +287,9 @@
     const approve = options.approve_new_widgets;
     $("approve-new").textContent = approve ? "On — turn off" : "Off — turn on";
     $("approve-new").onclick = () => post("/api/option", { name: "approve_new_widgets", on: !approve });
+    $("discord-token-state").textContent = options.discord_token_saved
+      ? "(saved — paste a new one to replace it)"
+      : "(not saved yet)";
     if (!update) {
       $("update-status").textContent = "Updates aren't available in this copy.";
       $("update-check").hidden = true;
@@ -515,6 +518,10 @@
   $("microphone").addEventListener("change", () =>
     post("/api/voice", { op: "microphone", name: $("microphone").value })
   );
+  $("discord-token-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (await post("/api/discord-token", { token: $("discord-token").value })) $("discord-token").value = "";
+  });
   $("update-check").addEventListener("click", () => post("/api/update", { op: "check" }));
   $("update-install").addEventListener("click", () => post("/api/update", { op: "install" }));
   $("confirm-yes").addEventListener("click", () => post("/api/confirm", { id: confirmId, accept: true }));
