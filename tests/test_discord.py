@@ -100,3 +100,32 @@ def test_needs_token_and_node(monkeypatch, tmp_path):
         await r.bot.set_on(False)
         assert r.bot.state == "off" and r.config["discord_on"] is False
     run(go)
+
+
+def test_the_helper_reports_how_listening_is_going():
+    async def go():
+        r = Rig()
+        r.say(t="health", packets=500, failed=2)
+        assert r.bot.view()["health"] == {"packets": 500, "failed": 2}
+        for bad in ({"packets": "500", "failed": 0}, {"packets": 5, "failed": 9}, {"packets": -1, "failed": 0}, {"packets": True, "failed": 0}):
+            r.say(t="health", **bad)                # nonsense from the helper changes nothing
+        assert r.bot.view()["health"] == {"packets": 500, "failed": 2}
+    run(go)
+
+
+def test_the_sound_decoder_copes_with_a_full_call():
+    """Three or more people taking turns, with no packet failing. The decoder used before broke at three."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    folder = Path(__file__).resolve().parent.parent / "discord"
+    if not shutil.which("node") or not (folder / "node_modules" / "opus-decoder").exists():
+        pytest.skip("Node.js or the Discord helper's parts aren't installed here")
+    result = subprocess.run(["node", "decoder-test.mjs"], cwd=folder, capture_output=True, text=True, timeout=120)
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    assert report["ok"], report["problems"]
+    assert [r["people"] for r in report["results"]] == [1, 2, 3, 6]
+    assert all(count == 0 for r in report["results"] for count in r["bad"])

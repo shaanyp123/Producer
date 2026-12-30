@@ -12,12 +12,12 @@ BASE = f"http://127.0.0.1:{PORT}"
 def client(tmp_path):
     core = Core(Store(tmp_path / "s.json"), ObsClient(port=1))
     from producer.config import Config
-    return TestClient(create_app(core, PORT, tmp_path / ".env", Config(tmp_path / "config.json"), use_voice=False), base_url=BASE)
+    return TestClient(create_app(core, PORT, tmp_path / ".env", Config(tmp_path / "config.json"), use_voice=False), base_url=BASE, headers={"Origin": BASE})
 
 
 def test_panel_action_reaches_overlay(tmp_path):
     c = client(tmp_path)
-    with c.websocket_connect("/ws/overlay", headers={"Host": f"127.0.0.1:{PORT}"}) as overlay:
+    with c.websocket_connect("/ws/overlay", headers={"Host": f"127.0.0.1:{PORT}", "Origin": BASE}) as overlay:
         assert overlay.receive_json()["widgets"] == []
         r = c.post("/api/action", json={"type": "widget.create", "kind": "counter", "title": "Deaths"})
         assert r.status_code == 200
@@ -30,7 +30,7 @@ def test_panel_action_reaches_overlay(tmp_path):
 def test_overlay_never_gets_the_log(tmp_path):
     c = client(tmp_path)
     c.post("/api/action", json={"type": "widget.create", "kind": "counter", "title": "Deaths"})
-    with c.websocket_connect("/ws/overlay", headers={"Host": f"127.0.0.1:{PORT}"}) as overlay:
+    with c.websocket_connect("/ws/overlay", headers={"Host": f"127.0.0.1:{PORT}", "Origin": BASE}) as overlay:
         assert set(overlay.receive_json()) == {"type", "widgets", "build"}
 
 
@@ -40,6 +40,52 @@ def test_other_websites_cannot_send_commands(tmp_path):
     assert c.post("/api/action", json=action, headers={"Origin": "https://evil.example"}).status_code == 403
     assert c.post("/api/action", json=action, headers={"Host": "evil.example"}).status_code == 403
     assert c.post("/api/action", json=action, headers={"Origin": BASE}).status_code == 200
+
+
+def stranger(tmp_path):
+    """A caller that does not say which page it comes from, the way our own pages always do."""
+    core = Core(Store(tmp_path / "s.json"), ObsClient(port=1))
+    from producer.config import Config
+    return TestClient(create_app(core, PORT, tmp_path / ".env", Config(tmp_path / "config.json"), use_voice=False), base_url=BASE)
+
+
+def test_a_command_must_say_which_page_it_comes_from(tmp_path):
+    import json
+
+    action = {"type": "widget.create", "kind": "counter", "title": "Deaths"}
+    c = stranger(tmp_path)
+    assert c.post("/api/action", json=action).status_code == 403                             # no Origin at all
+    assert c.post("/api/action", json=action, headers={"Origin": "null"}).status_code == 403  # a sandboxed frame or a file
+    # A form on another page can only send plain text or form data, never JSON.
+    for kind in ("text/plain", "application/x-www-form-urlencoded"):
+        r = c.post("/api/action", content=json.dumps(action), headers={"Origin": BASE, "Content-Type": kind})
+        assert r.status_code == 403
+    assert c.post("/api/confirm", json={"id": "x", "accept": True}).status_code == 403        # the stream Confirm click too
+    assert c.post("/api/action", json=action, headers={"Origin": BASE}).status_code == 200
+    assert c.post("/api/action", json=action, headers={"Origin": f"http://localhost:{PORT}", "Host": f"localhost:{PORT}"}).status_code == 200
+
+
+def test_live_connections_must_say_which_page_they_come_from(tmp_path):
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
+
+    c = stranger(tmp_path)
+    for path in ("/ws/panel", "/ws/overlay"):
+        for headers in ({"Host": f"127.0.0.1:{PORT}"}, {"Host": f"127.0.0.1:{PORT}", "Origin": "null"}):
+            with pytest.raises(WebSocketDisconnect):
+                with c.websocket_connect(path, headers=headers) as ws:
+                    ws.receive_json()
+
+
+def test_pages_open_normally_and_carry_the_frame_lock(tmp_path):
+    c = stranger(tmp_path)                       # typing the address, or an OBS source, sends no Origin
+    for path in ("/panel", "/overlay", "/static/frame.js"):
+        r = c.get(path)
+        assert r.status_code == 200
+        policy = r.headers["content-security-policy"]
+        # No frame may load an address (so a widget can't send itself anywhere), and no page may sit inside another.
+        assert "frame-src 'none'" in policy and "frame-ancestors 'none'" in policy
+    assert c.get("/panel", headers={"Origin": "https://evil.example"}).status_code == 403
 
 
 def test_bad_request_gets_a_plain_message(tmp_path):
@@ -65,7 +111,7 @@ def test_obs_password_is_saved_to_env_and_never_sent_back(tmp_path, monkeypatch)
     assert c.post("/api/obs-password", json={"password": ""}).status_code == 400
     assert c.post("/api/obs-password", json={"password": "hunter2"}).status_code == 200
     assert (tmp_path / ".env").read_text() == "ANTHROPIC_API_KEY=keep-me\nOBS_WEBSOCKET_PASSWORD=hunter2\n"
-    with c.websocket_connect("/ws/panel", headers={"Host": f"127.0.0.1:{PORT}"}) as panel:
+    with c.websocket_connect("/ws/panel", headers={"Host": f"127.0.0.1:{PORT}", "Origin": BASE}) as panel:
         assert "hunter2" not in panel.receive_text()
 
 
@@ -88,7 +134,7 @@ def test_api_key_is_saved_and_never_sent_to_any_page(tmp_path, monkeypatch):
     assert c.post("/api/api-key", json={"key": "short"}).status_code == 400
     assert c.post("/api/api-key", json={"key": secret}).status_code == 200
     assert f"ANTHROPIC_API_KEY={secret}" in (tmp_path / ".env").read_text()
-    host = {"Host": f"127.0.0.1:{PORT}"}
+    host = {"Host": f"127.0.0.1:{PORT}", "Origin": BASE}
     with c.websocket_connect("/ws/panel", headers=host) as panel, c.websocket_connect("/ws/overlay", headers=host) as overlay:
         panel_text = panel.receive_text()
         assert secret not in panel_text and '"has_key":true' in panel_text.replace(" ", "")
@@ -130,7 +176,7 @@ def test_update_route(tmp_path):
     from producer.config import Config
     restarts = []
     up = Updater(tmp_path, lambda: restarts.append(1), fetch=lambda url, accept=None: b"c" * 40)
-    c = TestClient(create_app(core, PORT, tmp_path / ".env", Config(), use_voice=False, updater=up), base_url=BASE)
+    c = TestClient(create_app(core, PORT, tmp_path / ".env", Config(), use_voice=False, updater=up), base_url=BASE, headers={"Origin": BASE})
     assert c.post("/api/update", json={"op": "check"}).status_code == 200
     assert core.panel_view()["update"]["status"] == "available"
     assert c.post("/api/update", json={"op": "install"}).status_code == 400    # the fake download isn't a ZIP

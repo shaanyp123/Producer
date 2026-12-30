@@ -313,7 +313,7 @@ def test_requests_carry_what_was_learned_and_the_instructions_are_cached():
 def client(tmp_path):
     core = Core(Store(tmp_path / "s.json"), ObsClient(port=1))
     app = create_app(core, PORT, tmp_path / ".env", Config(tmp_path / "config.json"), use_voice=False)
-    return TestClient(app, base_url=BASE), app.state.parts
+    return TestClient(app, base_url=BASE, headers={"Origin": BASE}), app.state.parts
 
 
 def test_memory_page_routes(tmp_path):
@@ -325,7 +325,7 @@ def test_memory_page_routes(tmp_path):
     for _ in range(3):
         other = parts["memory"].add("word", f"word {_} means thing {_}", "Learned", suggested=True)
         c.post("/api/memory", json={"op": "keep", "id": other["id"]})
-    with c.websocket_connect("/ws/panel", headers={"Host": f"127.0.0.1:{PORT}"}) as panel:
+    with c.websocket_connect("/ws/panel", headers={"Host": f"127.0.0.1:{PORT}", "Origin": BASE}) as panel:
         state = panel.receive_json()
     assert state["memory"]["suggested"] == 1 and (tmp_path / "memory.json").exists()
     assert next(b for b in state["autonomy"]["behaviours"] if b["id"] == "learn.words")["offer_raise"]
@@ -341,7 +341,7 @@ def test_memory_page_routes(tmp_path):
 def test_overlay_never_gets_memory_or_spending(tmp_path):
     c, parts = client(tmp_path)
     parts["memory"].add("fact", "Private thing", "me")
-    with c.websocket_connect("/ws/overlay", headers={"Host": f"127.0.0.1:{PORT}"}) as overlay:
+    with c.websocket_connect("/ws/overlay", headers={"Host": f"127.0.0.1:{PORT}", "Origin": BASE}) as overlay:
         message = overlay.receive_json()
     assert set(message) == {"type", "widgets", "build"} and "Private" not in json.dumps(message)
 

@@ -49,9 +49,10 @@ async function main() {
   status("starting");
   chooseDecryption();
 
-  let OpusScript, discord, voice;
+  let loudness, discord, voice;
   try {
-    OpusScript = require("opusscript");
+    loudness = await import("./loudness.mjs");
+    await loudness.warmUp();
     discord = await import("discord.js");
     voice = await import("@discordjs/voice");
   } catch {
@@ -62,7 +63,8 @@ async function main() {
 
   let connection = null;
   let channel = null;
-  const listeners = new Map(); // user id -> { stream, codec, peak, packets }
+  const listeners = new Map(); // user id -> { stream, meter, peak, packets, failed }
+  const health = { packets: 0, failed: 0 }; // since the helper started: sound packets seen, and those that would not decode
 
   function humansIn(ch) {
     return ch.members.filter((member) => !member.user.bot).size;
@@ -97,7 +99,7 @@ async function main() {
     listeners.delete(userId);
     try {
       entry.stream.destroy();
-      entry.codec?.delete();
+      entry.meter?.free();
     } catch {
       /* already gone */
     }
@@ -108,25 +110,24 @@ async function main() {
     const member = channel?.guild.members.cache.get(userId);
     const isBot = Boolean(member?.user.bot);
     // A bot's sound (the soundboard) is never decoded: only "it is playing" is noted.
-    const entry = { codec: isBot ? null : new OpusScript(48000, 2, OpusScript.Application.AUDIO), peak: 0, packets: 0 };
+    const entry = { meter: isBot ? null : loudness.createMeter(), peak: 0, packets: 0, failed: 0 };
     entry.stream = connection.receiver.subscribe(userId, { end: { behavior: voice.EndBehaviorType.Manual } });
     entry.stream.on("data", (chunk) => {
       const opus = Buffer.isBuffer(chunk) ? chunk : chunk?.payload;
       if (!opus) return;
       entry.packets++;
       if (opus.length <= 3) return; // Discord's "silence" marker
-      if (!entry.codec) {
+      if (!entry.meter) {
         entry.peak = 1;
         return;
       }
-      try {
-        const pcm = entry.codec.decode(opus); // measured, then dropped
-        const samples = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length >> 1);
-        let peak = 0;
-        for (let i = 0; i < samples.length; i += 8) peak = Math.max(peak, Math.abs(samples[i]));
-        entry.peak = Math.max(entry.peak, peak / 32768);
-      } catch {
-        entry.peak = Math.max(entry.peak, 0.5); // sound arrived but couldn't be measured: count it as talking
+      health.packets++;
+      const level = entry.meter.measure(opus); // measured, then dropped
+      if (level === null) {
+        entry.failed++;
+        health.failed++;
+      } else {
+        entry.peak = Math.max(entry.peak, level);
       }
     });
     entry.stream.on("error", () => {});
@@ -137,12 +138,21 @@ async function main() {
   setInterval(() => {
     const levels = {};
     for (const [userId, entry] of listeners) {
+      // If most of someone's sound couldn't be measured, still show them as talking
+      // instead of going dark. One odd packet no longer counts as speech.
+      if (entry.failed && entry.failed * 2 >= entry.packets) entry.peak = Math.max(entry.peak, 0.5);
       if (entry.packets) levels[userId] = Math.round(entry.peak * 1000) / 1000;
       entry.peak = 0;
       entry.packets = 0;
+      entry.failed = 0;
     }
     if (Object.keys(levels).length) send({ t: "levels", l: levels });
   }, 100);
+
+  // Every few seconds: how the listening itself is going, so a problem shows up in Producer.
+  setInterval(() => {
+    if (health.packets) send({ t: "health", packets: health.packets, failed: health.failed });
+  }, 5000);
 
   function leave() {
     for (const userId of [...listeners.keys()]) stopListening(userId);

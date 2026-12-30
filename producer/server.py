@@ -234,20 +234,38 @@ def create_app(
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     allowed_origins = {f"http://{host}" for host in allowed_hosts}
 
-    def is_local(headers) -> bool:
-        """True only for our own pages, not for other websites or other machines."""
+    def is_local(headers, must_say_where_from: bool = False) -> bool:
+        """True only for our own pages, not for other websites or other machines.
+
+        Opening a page (typing the address, an OBS source or dock) carries no
+        "Origin", so that alone is allowed. Anything that can change something
+        or stays connected must say it comes from one of our own pages. A
+        browser always fills that in and a web page cannot fake it.
+        """
         if headers.get("host") not in allowed_hosts:
             return False
         origin = headers.get("origin")
-        return origin is None or origin in allowed_origins
+        if origin is None:
+            return not must_say_where_from
+        return origin in allowed_origins
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
-        if not is_local(request.headers):
+        changes_something = request.method not in ("GET", "HEAD")
+        if not is_local(request.headers, must_say_where_from=changes_something):
+            return JSONResponse({"error": "Not allowed."}, status_code=403)
+        if changes_something and not request.headers.get("content-type", "").lower().startswith("application/json"):
+            # Our pages always send JSON. A form on another website cannot.
             return JSONResponse({"error": "Not allowed."}, status_code=403)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        # No frame on our pages may load an address. A custom widget is written
+        # straight into its frame, so it still shows, but it cannot send itself
+        # (and its data) to a website. And none of our pages may be shown inside
+        # another page, so nothing can trick a click on the control panel.
+        response.headers["Content-Security-Policy"] = "frame-src 'none'; frame-ancestors 'none'; object-src 'none'"
         return response
 
     @app.get("/")
@@ -562,7 +580,7 @@ def create_app(
             return refused(err)
 
     async def serve_socket(ws: WebSocket, group: set[WebSocket], view) -> None:
-        if not is_local(ws.headers):
+        if not is_local(ws.headers, must_say_where_from=True):
             await ws.close(code=1008)
             return
         await ws.accept()

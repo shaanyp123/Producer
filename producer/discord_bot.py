@@ -67,6 +67,7 @@ class DiscordBot:
         self._talking: set[str] = set()
         self._bot_heard: dict[str, float] = {}
         self._proc: subprocess.Popen | None = None
+        self.health = {"packets": 0, "failed": 0}   # from the helper: sound packets seen, and those it couldn't decode
         self._restarts = 0
         self._last_sent = 0.0
         self._expiry: asyncio.TimerHandle | None = None
@@ -102,6 +103,7 @@ class DiscordBot:
                 {"id": i, "name": self._label(i), "discord_name": self.members[i]["name"]} for i in self._people()
             ],
             "bots": [m["name"] for m in self.members.values() if m["bot"]],
+            "health": dict(self.health),
         }
 
     # ---- switching on and off ------------------------------------------------
@@ -229,6 +231,14 @@ class DiscordBot:
             self._members(message.get("members"))
         elif kind == "levels":
             self._levels(message.get("l"))
+        elif kind == "health":
+            self._health(message)
+
+    def _health(self, message: dict[str, Any]) -> None:
+        """How the listening itself is going: sound packets seen, and how many would not decode."""
+        packets, failed = message.get("packets"), message.get("failed")
+        if all(isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in (packets, failed)) and failed <= packets:
+            self.health = {"packets": packets, "failed": failed}
 
     def _status(self, message: dict[str, Any]) -> None:
         state = message.get("state")

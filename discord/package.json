@@ -4,12 +4,14 @@
   "version": "0.0.1",
   "description": "Small helper that lets Producer hear a Discord voice call. Exact versions are pinned on purpose.",
   "type": "module",
-  "engines": { "node": ">=24.17.0" },
+  "engines": {
+    "node": ">=24.17.0"
+  },
   "dependencies": {
     "@discordjs/voice": "1.0.0-dev.1798070534-0dd570ad2",
     "@noble/ciphers": "1.3.0",
     "@snazzah/davey": "0.2.3",
     "discord.js": "14.29.0",
-    "opusscript": "0.1.1"
+    "opus-decoder": "0.7.12"
   }
 }

@@ -22,9 +22,10 @@
       border-left:8px solid var(--green); border-radius:10px; padding:12px 22px 14px; box-shadow:0 6px 12px rgba(0,0,0,.5); }
     .title { font-size:22px; letter-spacing:.12em; text-transform:uppercase; color:var(--green); white-space:nowrap; }`;
 
-  // Runs before the design's own code: removes every way to make sound.
+  // Runs before the design's own code: removes every way to make sound, and
+  // OBS's own controls ("obsstudio"), which a browser source can be given.
   const FRAME_SILENCE = `
-    for (const name of ["AudioContext","webkitAudioContext","OfflineAudioContext","Audio","speechSynthesis","SpeechSynthesisUtterance"]) {
+    for (const name of ["AudioContext","webkitAudioContext","OfflineAudioContext","Audio","speechSynthesis","SpeechSynthesisUtterance","obsstudio"]) {
       try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
     }`;
 

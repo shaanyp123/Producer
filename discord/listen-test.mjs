@@ -120,20 +120,31 @@ function chooseDecryption() {
 
 // ---- 2. Can sound be decoded? ----------------------------------------------
 
-function checkOpus() {
-  const OpusScript = require("opusscript");
-  const codec = new OpusScript(48000, 2, OpusScript.Application.AUDIO);
-  const silence = Buffer.alloc(960 * 2 * 2);
-  const started = performance.now();
-  let packet;
-  for (let i = 0; i < 50; i++) {
-    packet = codec.encode(silence, 960);
-    codec.decode(packet);
+async function checkOpus() {
+  const loudness = await import("./loudness.mjs");
+  await loudness.warmUp();
+  // Three decoders taking turns on real sound packets: the case the old decoder failed.
+  const voices = JSON.parse(readFileSync(join(HERE, "test-packets.json"), "utf8")).voices;
+  const meters = [];
+  for (let i = 0; i < 3; i++) {
+    meters.push(loudness.createMeter());
+    await meters[i].ready;
   }
-  const perPacket = (performance.now() - started) / 50;
-  codec.delete();
-  note("opus", `works (${perPacket.toFixed(2)} ms per 20 ms of sound, encode+decode)`);
-  return OpusScript;
+  const started = performance.now();
+  let decoded = 0;
+  let failed = 0;
+  for (let turn = 0; turn < 12; turn++) {
+    for (let i = 0; i < 25; i++) {
+      const level = meters[turn % 3].measure(Buffer.from(voices[turn % 3][turn + i], "base64"));
+      if (level === null) failed++;
+      else decoded++;
+    }
+  }
+  const perPacket = (performance.now() - started) / (decoded + failed);
+  meters.forEach((meter) => meter.free());
+  if (failed) note("opus", `PROBLEM: ${failed} of ${decoded + failed} test packets would not decode with three decoders`);
+  else note("opus", `works (${perPacket.toFixed(2)} ms per 20 ms of sound, three decoders taking turns, none failed)`);
+  return loudness;
 }
 
 // ---- helpers ----------------------------------------------------------------
@@ -165,7 +176,7 @@ async function main() {
     stop(`This needs Node.js 24.17 or newer and you have ${process.version}. Install the current LTS from https://nodejs.org and run this again.`);
   }
   chooseDecryption();
-  const OpusScript = checkOpus();
+  const loudness = await checkOpus();
   if (SELF_TEST_ONLY) {
     saveReport();
     say("  Self test finished. " + report.opus);
@@ -309,7 +320,7 @@ async function main() {
       turns: 0,
       inTurn: 0,
       lastPacketAt: 0,
-      codec: new OpusScript(48000, 2, OpusScript.Application.AUDIO),
+      meter: loudness.createMeter(),
     };
     speakers.set(userId, stats);
     const stream = connection.receiver.subscribe(userId, { end: { behavior: voice.EndBehaviorType.Manual } });
@@ -317,17 +328,14 @@ async function main() {
       const opus = Buffer.isBuffer(chunk) ? chunk : chunk?.payload;
       if (!opus || opus.length < 3) return;
       const started = performance.now();
-      try {
-        const pcm = stats.codec.decode(opus); // decoded, measured, then dropped
-        const samples = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length >> 1);
-        let peak = 0;
-        for (let i = 0; i < samples.length; i += 16) peak = Math.max(peak, Math.abs(samples[i]));
-        stats.loudest = Math.max(stats.loudest, peak / 32768);
+      const level = stats.meter.measure(opus); // decoded, measured, then dropped
+      if (level === null) {
+        stats.badPackets++;
+        describe("bad", stats, opus, new Error("would not decode"));
+      } else {
+        stats.loudest = Math.max(stats.loudest, level);
         stats.packets++;
         if (stats.packets % 10 === 0) describe("good", stats, opus);
-      } catch (error) {
-        stats.badPackets++;
-        describe("bad", stats, opus, error);
       }
       stats.inTurn++;
       stats.lastPacketAt = performance.now();
