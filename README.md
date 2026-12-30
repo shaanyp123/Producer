@@ -72,13 +72,14 @@ Hold the talk key, say what you want, let go. Or type the same thing in the box.
 - "Start a poll: next game, Dota or chess?" then "two votes for Dota"
 - "Sub goal of 100, we're at 64" · "put up a note saying back at 9"
 - "Hide the trades" · "move the timer to the bottom right" · "undo"
+- "Move the win streak up a bit" · "nudge the timer left" · "put it back where it was"
 
 The Activity list shows what it heard and what it did. **Undo** reverses the last thing.
 
 **Good to know**
 
 - Your voice is turned into text on your PC. Only the text is sent to Claude, along with the names of your widgets, scenes and sources. Audio is never saved or sent.
-- The microphone is only kept while the talk key is held.
+- The microphone is only kept while the talk key is held. You can pause to think while holding it; one request can be up to 90 seconds.
 - Trades are only what you tell it. It never connects to a brokerage. Percent is shown by default; say "show dollars on the trades" to add dollars.
 - Each counter has a **Set +1 key** button. That key adds one instantly and works with no internet.
 - If the internet or Claude is down, widgets stay up, the panel buttons work, and simple requests like "add one death" and "switch to BRB" are still understood.

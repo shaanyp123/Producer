@@ -200,7 +200,9 @@
     const w = card._widget;
     const form = el("form", "editor");
     const title = field("Name", w.title, { max: 40 });
-    form.append(title.wrap);
+    const dx = field("Nudge right (pixels, negative = left)", w.dx || 0, { number: true });
+    const dy = field("Nudge down (pixels, negative = up)", w.dy || 0, { number: true });
+    form.append(title.wrap, dx.wrap, dy.wrap);
     const out = [];   // pieces of one widget.edit action
     const extra = []; // other actions to send (trades, custom data)
     if (editors[w.kind]) editors[w.kind](form, w, out, extra);
@@ -210,7 +212,10 @@
     form.append(buttons);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      let ok = await send(Object.assign({ type: "widget.edit", id: w.id, title: title.input.value }, ...out.map((f) => f())));
+      let ok = await send(Object.assign(
+        { type: "widget.edit", id: w.id, title: title.input.value, dx: Number(dx.input.value || 0), dy: Number(dy.input.value || 0) },
+        ...out.map((f) => f())
+      ));
       for (const make of extra) {
         const action = make();
         if (action && ok) ok = await send(action);

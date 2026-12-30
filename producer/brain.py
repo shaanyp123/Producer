@@ -64,6 +64,10 @@ saved_custom_widgets for one that fits and show it with custom_widget_show. Othe
 custom_widget_create and a full description. Change what a custom widget shows with custom_widget_update, \
 following its data_notes. Change how one looks or behaves ("make the flame blue", "bigger numbers", "add a \
 crown at ten") with custom_widget_restyle, never by making a second widget.
+- Widgets sit in one of six spots (position). For anything finer ("higher", "a bit left", "closer to the \
+corner", "there's still room above it") nudge it with shift_right / shift_down; a widget already in the right \
+spot can still be nudged, and a custom widget may have empty space around it that you cannot see. You cannot \
+see the screen, so never answer that it is already as far as it goes: nudge it and let the streamer judge.
 - Trades are only what the streamer tells you. A percent or dollar result is worked out for you from entry \
 and exit prices; never estimate one. Options prices are per share (the premium).
 - Starting or stopping the stream is never done by you: obs_request_stream only asks the streamer to \
@@ -133,8 +137,11 @@ TOOLS = [
           {"ticker": _S, "exit": _N}, ["exit"]),
     _tool("trade_remove", "Delete a trade that was recorded by mistake (the most recent one for that ticker).", {"ticker": _S}),
     _tool("trades_show_dollars", "Choose whether the trade tracker shows dollar results as well as percent. Percent only is the default.", {"show": _B}, ["show"]),
-    _tool("widget_change", "Rename, move, hide or show any widget, or change a note's text.",
-          {"widget": _S, "new_title": _S, "position": _POSITION, "visible": _B, "text": _S}, ["widget"]),
+    _tool("widget_change", "Rename, move, nudge, hide or show any widget, or change a note's text.",
+          {"widget": _S, "new_title": _S, "position": _POSITION, "visible": _B, "text": _S,
+           "shift_right": {**_I, "description": "Nudge it this many pixels right from where it is now (negative = left). The picture is 1920 wide. 'A bit' is about 30, 'a lot' about 150."},
+           "shift_down": {**_I, "description": "Nudge it this many pixels down from where it is now (negative = up). The picture is 1080 tall."},
+           "reset_shift": {**_B, "description": "Put it back exactly on its usual spot."}}, ["widget"]),
     _tool("widget_remove", "Take a widget off the overlay for good.", {"widget": _S}, ["widget"]),
     _tool("discord_widget", "Put a Discord voice call widget on the overlay: who_is_talking (names light up as people talk), talk_time (how long each person has talked) or soundboard_counter (counts clips the soundboard bot plays). These fill themselves in from the call.",
           {"kind": {"type": "string", "enum": ["who_is_talking", "talk_time", "soundboard_counter"]}, "title": _S, "position": _POSITION}, ["kind"]),
@@ -196,7 +203,8 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name == "trades_show_dollars":
         return {"type": "trades.settings", "show_dollars": g("show")}
     if name == "widget_change":
-        return {"type": "widget.update", "id": g("widget"), "title": g("new_title"), "slot": g("position"), "visible": g("visible"), "text": g("text")}
+        return {"type": "widget.update", "id": g("widget"), "title": g("new_title"), "slot": g("position"), "visible": g("visible"), "text": g("text"),
+                "shift_x": g("shift_right"), "shift_y": g("shift_down"), "reset_shift": g("reset_shift")}
     if name == "widget_remove":
         return {"type": "widget.remove", "id": g("widget")}
     if name == "discord_widget":
@@ -232,6 +240,9 @@ def _summary(widget: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {"id": widget["id"], "kind": widget["kind"], "name": widget["title"]}
     if not widget.get("visible", True):
         out["hidden"] = True
+    out["position"] = widget.get("slot")
+    if widget.get("dx") or widget.get("dy"):
+        out["shifted"] = {"right": widget.get("dx", 0), "down": widget.get("dy", 0)}
     kind = widget["kind"]
     if kind == "counter":
         out["parts"] = {item["label"] or "value": item["value"] for item in widget["items"]}
@@ -302,6 +313,7 @@ class Brain:
         self.add_note = lambda text: None
         self.smart = lambda: False
         self._recent: deque[tuple[float, str, str]] = deque(maxlen=6)
+        self._said = ""
         self.set_key(os.environ.get("ANTHROPIC_API_KEY", ""))
 
     def set_key(self, key: str) -> None:
@@ -332,6 +344,7 @@ class Brain:
         if not text:
             raise ActionError("I didn't catch anything.")
         self.busy = True
+        self._said = text
         await self.core.notify()
         try:
             did = await self._ask_claude(text)
@@ -439,7 +452,7 @@ class Brain:
         self.designing = name
         await self.core.notify()
         try:
-            design, response = await design_widget(self.client, name, description)
+            design, response = await design_widget(self.client, name, description, said=self._said)
         finally:
             self.designing = None
         self._count(response)
@@ -466,7 +479,7 @@ class Brain:
         self.designing = old["name"]
         await self.core.notify()
         try:
-            design, response = await design_widget(self.client, old["name"], old.get("description", ""), old, change)
+            design, response = await design_widget(self.client, old["name"], old.get("description", ""), old, change, said=self._said)
         finally:
             self.designing = None
         self._count(response)

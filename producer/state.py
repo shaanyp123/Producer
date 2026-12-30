@@ -374,6 +374,14 @@ class Store:
         if action.get("visible") is not None:
             widget["visible"] = bool(action["visible"])
             done.append("shown" if widget["visible"] else "hidden")
+        if action.get("reset_shift"):
+            widget["dx"] = widget["dy"] = 0
+            done.append("put back in its usual spot")
+        if action.get("shift_x") is not None or action.get("shift_y") is not None:
+            # A nudge, in pixels on the 1920x1080 picture, added to wherever it is now.
+            widget["dx"] = self._shift(widget.get("dx", 0) + _to_int(action.get("shift_x") or 0, "Shift"), 1900)
+            widget["dy"] = self._shift(widget.get("dy", 0) + _to_int(action.get("shift_y") or 0, "Shift"), 1060)
+            done.append(f"nudged (now {widget['dx']:+d} across, {widget['dy']:+d} down)")
         if action.get("text") is not None and widget["kind"] == "note":
             text = _clean_text(action["text"], MAX_NOTE)
             if not text:
@@ -384,10 +392,18 @@ class Store:
             raise ActionError("Nothing to change.")
         return f"“{widget['title']}” {', '.join(done)}"
 
+    @staticmethod
+    def _shift(value: int, limit: int) -> int:
+        return max(-limit, min(limit, value))
+
     def _edit(self, action: dict[str, Any]) -> str:
         """Change a widget's details directly (the control panel's Edit form)."""
         widget = self._widget(action)
         kind = widget["kind"]
+        if action.get("dx") is not None:
+            widget["dx"] = self._shift(_to_int(action["dx"], "Shift"), 1900)
+        if action.get("dy") is not None:
+            widget["dy"] = self._shift(_to_int(action["dy"], "Shift"), 1060)
         if action.get("title") is not None:
             title = _clean_text(action["title"])
             if not title:

@@ -52,6 +52,9 @@ accent), --white. Dark green and black, with bright green and red accents.
 gradient, green left edge). Use <div class="title"> for a small uppercase heading.
 - It must be readable on a 1080p stream at a glance: headline numbers 48-68px, other text at least 20px. Stay \
 within 700x500 pixels and let the content set the size.
+- Keep it snug. The visible panel must start at the very top-left of what you write, with no empty see-through \
+space, margins or reserved room above, below or beside it. The streamer places the widget by its edges, so \
+invisible padding makes it look misplaced.
 - Never show account balances, keys, or anything private.
 
 Make it look finished and deliberate, and make sure it works the first time: it goes live as soon as you answer."""
@@ -70,6 +73,10 @@ DESIGN_SCHEMA = {
 
 RESTYLE_NOTE = """You are changing a widget you designed earlier. Its current version is below.
 
+Read the request literally and narrowly. When they name a part (the flame, the number, the title, the bar), \
+change that part itself: "make the flame bigger" means the flame graphic gets bigger, not the box around it. \
+Let the box change only as far as it must to fit, and keep it snug.
+
 Make the change the streamer asked for and keep everything else as it is: same layout, same behaviour, same \
 look, unless the change calls for otherwise. Keep the same data keys with the same meaning, so the numbers on \
 screen carry over; only add a key if the change truly needs one. Return the complete new widget, not a patch."""
@@ -81,6 +88,7 @@ async def design_widget(
     description: str,
     previous: dict[str, Any] | None = None,
     change: str = "",
+    said: str = "",
 ) -> tuple[dict[str, Any], Any]:
     """Returns (design, api_response). Raises ActionError with a plain message on failure.
 
@@ -94,6 +102,11 @@ async def design_widget(
             f"<current_default_data>{json.dumps(previous.get('default_data') or {})}</current_default_data>\n\n"
             f"<current_data_notes>{previous.get('data_notes', '')}</current_data_notes>\n\n"
             f"The change the streamer wants now: {change}"
+        )
+    if said:
+        content += (
+            f"\n\nThe streamer's own words (spoken, so there may be transcription slips). Where they are more "
+            f"specific than the summary above, go by them:\n<said>{said[:600]}</said>"
         )
     request: dict[str, Any] = dict(
         model=DESIGN_MODEL,

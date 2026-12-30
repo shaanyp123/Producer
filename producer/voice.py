@@ -26,7 +26,7 @@ from .config import Config
 SAMPLE_RATE = 16000
 PRE_ROLL_SECONDS = 0.3
 MIN_SECONDS = 0.35
-MAX_SECONDS = 30
+MAX_SECONDS = 90  # the longest one request can be while the key is held
 MOUSE_BUTTONS = ("x1", "x2", "middle")
 SENTENCE_GAP = 0.8   # seconds of quiet that end a sentence in background listening
 SENTENCE_MIN = 0.5   # seconds of actual speech needed to bother transcribing
@@ -345,15 +345,25 @@ class Voice:
     def transcribe(self, audio, quiet_filter: bool = False) -> str:
         """Speech to text, on this PC."""
         model = self._background_model if quiet_filter else self._model
-        segments, _ = model.transcribe(
-            audio,
-            language="en",
-            beam_size=1,
-            condition_on_previous_text=False,
-            initial_prompt=self.hints() or None,
-            vad_filter=quiet_filter,  # skip stretches with no voice in them
-        )
-        return " ".join(segment.text.strip() for segment in segments).strip()
+
+        def run(skip_silence: bool) -> str:
+            segments, _ = model.transcribe(
+                audio,
+                language="en",
+                beam_size=1 if quiet_filter else 5,
+                condition_on_previous_text=False,
+                initial_prompt=self.hints() or None,
+                # Cut out the silent stretches first. Without this, a pause to think
+                # can make the speech-to-text decide the request has ended.
+                vad_filter=skip_silence,
+                vad_parameters={"min_silence_duration_ms": 700, "speech_pad_ms": 300} if skip_silence else None,
+            )
+            return " ".join(segment.text.strip() for segment in segments).strip()
+
+        text = run(True)
+        if not text and not quiet_filter:
+            text = run(False)  # a very short or quiet request the silence check missed
+        return text
 
     # ---- keys ---------------------------------------------------------------
 

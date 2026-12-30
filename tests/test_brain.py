@@ -388,3 +388,22 @@ def test_restyle_waits_for_approval_when_the_option_is_on(tmp_path):
     assert len(waiting) == 1 and core.store.library.items[waiting[0]["id"]]["replaces"] == "win-streak"
     run(b.handle("restyle nothing", "voice"))
     assert len(b.client.design_calls) == 2                                   # nothing paid for when there is no such widget
+
+
+def test_nudging_a_widget_and_the_streamers_words_reach_the_designer(tmp_path):
+    b, core = design_rig(
+        [reply(tool("custom_widget_create", name="Win Streak", description="flame")),
+         reply(tool("widget_change", widget="Win Streak", shift_down=-60, shift_right=-10)),
+         reply(tool("widget_change", widget="Win Streak", shift_down=-5000)),
+         reply(tool("widget_change", widget="Win Streak", reset_shift=True))],
+        [design_reply()], tmp_path)
+    run(b.handle("make a win streak with a big blue flame", "voice"))
+    assert "<said>make a win streak with a big blue flame</said>" in b.client.design_calls[0]["messages"][0]["content"]
+    run(b.handle("put it higher up", "voice"))
+    w = core.store.find("win streak")
+    assert (w["dx"], w["dy"]) == (-10, -60) and core.store.overlay_view()["widgets"][0]["dy"] == -60
+    run(b.handle("way higher", "voice"))
+    assert w["dy"] == -1060                                        # can't be pushed off to nowhere
+    assert '"shifted"' in b.client.calls[2]["messages"][0]["content"]
+    run(b.handle("put it back", "voice"))
+    assert (core.store.find("win streak")["dx"], core.store.find("win streak")["dy"]) == (0, 0)

@@ -318,6 +318,7 @@
       }
       const slot = document.querySelector('.slot[data-slot="' + widget.slot + '"]');
       if (slot && node.parentNode !== slot) slot.append(node);
+      node.style.translate = (widget.dx || 0) + "px " + (widget.dy || 0) + "px"; // fine placement
       renderer.update(node, widget);
     }
     for (const [id, node] of shown) {
