@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 REPO = "shaanyp123/Producer"
-DEFAULT_BRANCH = "claude/admiring-thompson-1mmqu1"
+DEFAULT_BRANCH = "claude/gracious-planck-3qstdx"
 CHANNEL_FILE = "update-channel.txt"   # one line: the branch updates come from
 RESTART_CODE = 42                     # start.bat starts Producer again when it sees this
 
