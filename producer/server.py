@@ -18,10 +18,14 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from .autonomy import Autonomy, AutonomyError
 from .brain import MAX_NOTES, Brain
 from .config import Config
 from .core import Core
+from .costs import Costs
 from .discord_bot import DiscordBot
+from .learner import BEHAVIOUR, Learner
+from .memory import KINDS, Memory, MemoryError
 from .settings import save_env_value
 from .state import ActionError
 from .updater import UpdateError, Updater
@@ -93,6 +97,44 @@ def create_app(
     config = config or Config()
     brain = Brain(core)
     core.panel_extras["brain"] = brain.view
+
+    # What Producer learns, how much it may do by itself, and what it spends. All kept in data/ on this PC.
+    data_dir = config.path.parent if config.path else None
+    memory = Memory(data_dir / "memory.json" if data_dir else None)
+    costs = Costs(data_dir / "costs.json" if data_dir else None)
+    autonomy = Autonomy(data_dir / "autonomy.json" if data_dir else None)
+    learner = Learner(memory, autonomy, costs, data_dir / "journal.json" if data_dir else None)
+    brain.memory, brain.costs = memory, costs
+    brain.after_request = learner.maybe_reflect
+    store.on_log = learner.on_log
+    autonomy.log = lambda did: store.add_log(did, source="auto")
+    autonomy.notify = hub.broadcast
+    learner.client = lambda: brain.client
+    learner.count = lambda response: brain._count(response, "learning")
+    learner.log = lambda did: store.add_log(did, source="learning")
+    learner.context = lambda: ", ".join(core.obs.scenes + [w["title"] for w in store.widgets.values()])
+
+    def memory_view() -> dict[str, Any]:
+        view = memory.view()
+        fresh = [i["text"] for i in view["items"] if i["status"] == "active" and i["at"] > memory.seen_at]
+        by_itself = [b["name"] for b in autonomy.view()["behaviours"] if b["level"] in ("tell", "silent")]
+        return {**view, "learner": learner.view(), "summary": {"fresh": fresh[:8], "by_itself": by_itself}}
+
+    core.panel_extras["memory"] = memory_view
+    core.panel_extras["autonomy"] = autonomy.view
+    core.panel_extras["costs"] = costs.view
+
+    was_live = {"on": False}
+
+    async def obs_changed() -> None:
+        await hub.broadcast()
+        live = bool(core.obs.connected and core.obs.streaming)
+        if live != was_live["on"]:
+            was_live["on"] = live
+            # Noting when streams start and end, and a look at what can be learned once one ends.
+            asyncio.create_task(learner.stream_changed(live))
+
+    core.obs.on_change = obs_changed
     core.panel_extras["build"] = lambda: hub.build
 
     async def heard(text: str) -> None:
@@ -114,7 +156,8 @@ def create_app(
         # Names the speech-to-text should expect: scenes, widgets, and words from the streamer's notes.
         names = core.obs.scenes + [w["title"] for w in store.widgets.values()]
         notes = re.sub(r"\s+", " ", str(config["notes"]))[:300] if config else ""
-        return "Stream producer commands. " + ", ".join(names[:30]) + (". " + notes if notes else "")
+        names += memory.speech_words()  # the right spellings of words it has misheard before
+        return "Stream producer commands. " + ", ".join(names[:45]) + (". " + notes if notes else "")
 
     config = config or Config()
     voice = Voice(config, heard, key_action, hub.broadcast, speech_hints, brain.overheard)
@@ -161,7 +204,14 @@ def create_app(
     async def check_for_update() -> None:
         await asyncio.sleep(5)
         await updater.check(quiet=True)
-    app_state = {"brain": brain, "voice": voice, "discord": discord, "watcher": watcher}
+
+    async def learn_from_last_time() -> None:
+        # Producer is usually stopped by closing its window, so anything not yet looked at is read at the next start.
+        await asyncio.sleep(20)
+        await learner.reflect()
+
+    app_state = {"brain": brain, "voice": voice, "discord": discord, "watcher": watcher,
+                 "memory": memory, "autonomy": autonomy, "costs": costs, "learner": learner}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -172,6 +222,7 @@ def create_app(
             tasks.append(asyncio.create_task(check_for_update()))
         if use_voice:
             tasks.append(asyncio.create_task(watcher.run()))
+            tasks.append(asyncio.create_task(learn_from_last_time()))
             await discord.start()
         yield
         discord.stop()
@@ -373,6 +424,80 @@ def create_app(
                 raise ActionError("That request was not understood.")
             await hub.broadcast()
             return {"did": "OK"}
+        except ActionError as err:
+            return refused(err)
+
+    # ---- memory, autonomy and spending ----------------------------------------
+    # Only these page-click routes can change what is remembered, how much Producer
+    # may do by itself, or the spending limit. Nothing spoken, typed or seen can.
+
+    @app.post("/api/memory")
+    async def memory_route(request: Request):
+        try:
+            body = await read_json(request)
+            op = body.get("op")
+            did = "OK"
+            if op == "add":
+                kind = body.get("kind") if body.get("kind") in KINDS else "fact"
+                memory.add(kind, body.get("text"), "You typed this on the Memory page")
+            elif op == "edit":
+                memory.edit(body.get("id"), body.get("text"))
+            elif op == "keep":
+                item = memory.keep(body.get("id"))
+                if item["kind"] in BEHAVIOUR:
+                    autonomy.record(BEHAVIOUR[item["kind"]], True)
+            elif op in ("delete", "discard"):
+                item = memory.delete(body.get("id"))
+                if op == "discard" and item["kind"] in BEHAVIOUR:
+                    autonomy.record(BEHAVIOUR[item["kind"]], False)
+            elif op == "pause":
+                memory.set_paused(bool(body.get("on")))
+                did = "Learning is paused." if memory.paused else "Learning is back on."
+                store.add_log(did, source="system")
+            elif op == "wipe":
+                count = memory.wipe()
+                learner.forget()
+                did = f"Wiped everything Producer had learned ({count} items) and its journal."
+                store.add_log(did, source="system")
+            elif op == "seen":
+                memory.mark_seen()
+            elif op == "learn_now":
+                did = await learner.reflect(asked=True)
+            else:
+                raise ActionError("That request was not understood.")
+            await hub.broadcast()
+            return {"did": did}
+        except (ActionError, MemoryError) as err:
+            return refused(err)
+
+    @app.post("/api/autonomy")
+    async def autonomy_route(request: Request):
+        try:
+            body = await read_json(request)
+            op = body.get("op")
+            if op == "level":
+                did = autonomy.set_level(body.get("id"), body.get("level"))
+                store.add_log(did, source="system")
+            elif op == "offer":
+                did = autonomy.answer_offer(body.get("id"), bool(body.get("accept")))
+            elif op == "answer":
+                did = await autonomy.answer(body.get("id"), bool(body.get("accept")))
+            else:
+                raise ActionError("That request was not understood.")
+            await hub.broadcast()
+            return {"did": did}
+        except (ActionError, AutonomyError) as err:
+            return refused(err)
+
+    @app.post("/api/costs")
+    async def costs_route(request: Request):
+        try:
+            limit = (await read_json(request)).get("limit")
+            if limit is not None and (isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 < limit <= 10000):
+                raise ActionError("Type a number of dollars, or leave it empty for no limit.")
+            costs.set_limit(limit)
+            await hub.broadcast()
+            return {"did": "Saved."}
         except ActionError as err:
             return refused(err)
 

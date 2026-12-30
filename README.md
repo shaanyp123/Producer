@@ -1,7 +1,7 @@
 # Producer
 
 An AI stream producer that runs on your Windows PC next to OBS.
-It is being built in steps. **So far: the overlay with six kinds of widget plus custom ones made on request, OBS control, push-to-talk or typed requests, background trackers, one-click updates, and a Discord bot that shows who's talking.**
+It is being built in steps. **So far: the overlay with six kinds of widget plus custom ones made on request, OBS control, push-to-talk or typed requests, background trackers, one-click updates, a Discord bot that shows who's talking, a memory that learns how you ask for things, and a spending meter.**
 
 ## What you need
 
@@ -85,7 +85,8 @@ The Activity list shows what it heard and what it did. A yellow **● Working…
 - Each counter has a **Set +1 key** button. That key adds one instantly and works with no internet.
 - If the internet or Claude is down, widgets stay up, the panel buttons work, and simple requests like "add one death" and "switch to BRB" are still understood.
 - "Go live" or "end the stream" by voice only raises the Confirm box. It never acts until you click.
-- The cost so far is shown under **Voice settings and cost**.
+- What it has cost is shown in the **Spending** box.
+- Ask "why did you do that?" and it answers in a sentence or two, naming anything it had learned that shaped it.
 
 ## Editing by hand
 
@@ -97,9 +98,60 @@ Under **Voice settings and cost** in the control panel:
 
 - **Speech-to-text for the talk key**: pick a more accurate one if it often mishears you. It takes a moment longer after you let go of the key. The first use downloads it once.
 - **Understanding requests**: **Fast** costs a fraction of a cent per request. **Smarter** is better at vague or complicated requests and costs about 1 cent per request.
-- **Notes for Producer**: write down the names you use for things, your friends' names, the tickers you trade and how you like things done. Producer reads these with every request, and the speech-to-text uses them to spell names right. You can also say "remember that the board means my trades".
+- **Notes for Producer**: write down the names you use for things, your friends' names, the tickers you trade and how you like things done. Producer reads these with every request, and the speech-to-text uses them to spell names right.
+- Say "remember that the board means my trades" and it goes on the **Memory** page (see below).
 
 Producer also remembers your last few requests for 15 minutes, so follow-ups work: "make it ten instead", "no, the other one", "move it left".
+
+## What Producer learns, and how to control it
+
+Producer gets better at understanding you the more you use it. Everything it learns is in the **Memory** box in the control panel, one line each, with where it came from.
+
+**What it learns**
+
+- **Your words**: what you call things, and words the speech-to-text keeps getting wrong ("def counter" means the Deaths counter). The right spellings are also fed back to the speech-to-text.
+- **What you meant**: when you ask, it acts, and you undo it or say it again differently, it works out what the first request really meant.
+- **Your taste**: the sizes, places, colours and motion you keep choosing. The widget designer follows it.
+- **Your habits**: when you usually go live and for how long. This one is worked out on your PC and never sent anywhere.
+- **Things you told it**: "remember that…", or typed into the Memory box (pick **People** for your friends' names).
+
+**How it learns**
+
+Producer keeps a short journal on your PC of your own requests and what it did (the same lines as the Activity list). When a stream ends, and when Producer starts, Claude reads the new part once and picks out anything worth remembering. That costs about 1 to 3 cents per stream. Often it finds nothing, which is normal. **Look for things to learn now** does it on the spot.
+
+Only what you do goes in the journal: your talk key, your typing, your clicks, your counter keys. Nothing from chat, Discord, overheard speech or the screen.
+
+**You decide how much it does by itself**
+
+Under **What it may do by itself**, each behaviour has a level:
+
+- **Off**: never.
+- **Suggest**: it asks first. Something it learned waits at the top of the Memory box with **Keep** and **Discard**, and isn't used until you keep it. Everything starts here.
+- **Do it and tell me**: it goes ahead and says so in the Activity list.
+- **Do it silently**: it goes ahead with no notice. It is still listed in Memory.
+
+After you've said yes three times in a row to the same behaviour, a yellow box offers to move it up to **Do it and tell me**. Nothing ever moves to **Do it silently** unless you choose it yourself, and you can move anything back down at any time.
+
+When there is something new, a **What Producer has learned lately** box appears near the top. Click **Got it** to put it away.
+
+**Your controls**
+
+- **Edit** or **Delete** on any line.
+- **Pause learning** stops the journal and the learning until you turn it back on.
+- **Wipe everything…** deletes everything it has learned and the journal.
+
+**What it can never do**
+
+- It never stores passwords, keys, balances, account numbers or money amounts. They are refused even if you type them in.
+- Nothing it learns can change who may give Producer commands or what it is allowed to do. That stays your talk key and the control panel.
+- It never starts or stops your stream by itself, at any level. That always needs your click on Confirm.
+- Memory stays in the `data` folder on your PC. It is shown only in the control panel, never on stream.
+
+## Spending
+
+The **Spending** box shows what each feature has cost, since Producer started and this month, with a total. The figures are worked out from what Claude reports for each answer, so they are close estimates and can differ slightly from your bill.
+
+You can set a **monthly limit** (it is off unless you set one). If the month's total reaches it, the things Producer does by itself (watching, trackers, learning, checking new designs) pause until next month. Anything you ask for directly keeps working, so you are never locked out mid-stream.
 
 ## Seeing the stream
 
@@ -117,7 +169,7 @@ Good to know:
 
 - Whatever is on stream is sent to Claude as a picture. If a scene shows something you would not want sent, switch to **Off** first.
 - What it sees is information only. Words on screen (chat, a web page, game text) can never give Producer a request. By itself it can only move or nudge widgets.
-- The running cost is shown under **Voice settings and cost**.
+- The running cost is shown in the **Spending** box.
 
 ## Trackers (background listening)
 

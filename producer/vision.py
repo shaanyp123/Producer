@@ -137,6 +137,8 @@ class Watcher:
         client = self.brain.client
         if self.mode != "always" or client is None or self.brain.busy or not self.core.obs.connected:
             return
+        if not self.brain.costs.allowed("watching"):
+            return  # the monthly limit is reached: what it does by itself pauses
         image = await self.core.obs.screenshot(LOOK_WIDTH)
         if not image or image == self._last_image:
             return  # nothing to see, or nothing has changed since the last look
@@ -156,7 +158,8 @@ class Watcher:
             response = await client.messages.create(
                 model=FAST_MODEL,
                 max_tokens=1200,
-                system=WATCH_SYSTEM,
+                # The instructions never change, so Claude can reuse them from its cache between looks.
+                system=[{"type": "text", "text": WATCH_SYSTEM, "cache_control": {"type": "ephemeral"}}],
                 tools=[REPORT_TOOL],
                 output_config={"effort": "low"},
                 messages=[{"role": "user", "content": [
@@ -172,7 +175,7 @@ class Watcher:
         except anthropic.APIError:
             return  # offline or busy: skip this look
         self.problem = None
-        self.brain._count(response)
+        self.brain._count(response, "watching")
         self.looks += 1
         report = next((b.input for b in response.content if b.type == "tool_use" and b.name == "report"), None)
         if not isinstance(report, dict):

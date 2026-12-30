@@ -119,6 +119,7 @@ class Store:
         self._undo: list[dict[str, Any]] = []
         self.log: deque[dict[str, Any]] = deque(maxlen=MAX_LOG)
         self._deleted_design: dict[str, Any] | None = None
+        self.on_log = None  # set by the server: called with each new Activity line
         self.rects: dict[str, list[int]] = {}  # widget id -> [left, top, width, height] on the 1920x1080 picture
         self._load()
 
@@ -204,9 +205,13 @@ class Store:
     # ---- activity log -------------------------------------------------------
 
     def add_log(self, did: str, source: str = "panel", heard: str | None = None) -> None:
-        self.log.appendleft(
-            {"time": time.time(), "source": source, "heard": heard, "did": did}
-        )
+        entry = {"time": time.time(), "source": source, "heard": heard, "did": did}
+        self.log.appendleft(entry)
+        if self.on_log:
+            try:
+                self.on_log(entry)
+            except Exception:
+                pass  # note-taking must never get in the way of an action
 
     # ---- actions ------------------------------------------------------------
 

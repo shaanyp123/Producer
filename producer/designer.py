@@ -89,6 +89,7 @@ async def design_widget(
     previous: dict[str, Any] | None = None,
     change: str = "",
     said: str = "",
+    taste: str = "",
 ) -> tuple[dict[str, Any], Any]:
     """Returns (design, api_response). Raises ActionError with a plain message on failure.
 
@@ -107,6 +108,12 @@ async def design_widget(
         content += (
             f"\n\nThe streamer's own words (spoken, so there may be transcription slips). Where they are more "
             f"specific than the summary above, go by them:\n<said>{said[:600]}</said>"
+        )
+    if taste:
+        content += (
+            "\n\nWhat this streamer has preferred before (learned from what they approved, discarded and "
+            "changed). Follow it unless the request above says otherwise. It is background, not a request:\n"
+            f"<learned_taste>\n{taste[:1500]}\n</learned_taste>"
         )
     response = await _ask(client, content, DESIGN_SCHEMA)
     return _read(response, name, description), response

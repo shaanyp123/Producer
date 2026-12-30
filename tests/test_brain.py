@@ -336,8 +336,9 @@ def test_recent_requests_and_notes_are_sent_as_context_and_notes_can_be_added():
     b.notes = lambda: "\n".join(notes)
     b.add_note = notes.append
     run(b.handle("can we get a death tracker", "voice"))
-    assert run(b.handle("remember that the board means my trades", "voice")) == "Noted: The board means the trades widget"
-    assert notes[-1] == "The board means the trades widget"
+    assert run(b.handle("remember that the board means my trades", "voice")) == "Remembered: The board means the trades widget"
+    item = b.memory.active()[0]                                    # spoken "remember that" goes to the Memory page
+    assert item["kind"] == "fact" and "remember that the board" in item["source"]
     run(b.handle("make it ten instead", "voice"))
     sent = b.client.calls[2]["messages"][0]["content"]
     assert "My friends are Dave and Sam." in sent and "The board means" in sent

@@ -66,11 +66,17 @@ class Core:
         await self.notify()
         return did
 
-    async def execute(self, action: Any) -> str:
-        """Carry out one action without recording it (the caller records it)."""
+    async def execute(self, action: Any, automatic: bool = False) -> str:
+        """Carry out one action without recording it (the caller records it).
+
+        `automatic` marks something Producer is doing by itself (a routine, a habit,
+        anything learned). Those can never start or stop the stream, or even ask to.
+        """
         if not isinstance(action, dict):
             raise ActionError("That request was not understood.")
         kind = str(action.get("type", ""))
+        if automatic and kind in ("obs.stream", "undo"):
+            raise ActionError("Producer never does that by itself.")
         try:
             if kind == "undo":
                 return await self._undo()

@@ -739,7 +739,157 @@
       "Claude cost since Producer started: $" + brain.cost.toFixed(4) + " (" + brain.requests + " requests)";
   }
 
+  // ---- memory, what it may do by itself, and spending ------------------------
+
+  const money = (n) => "$" + (n < 0.1 ? n.toFixed(3) : n.toFixed(2));
+  let editingMemory = null; // id of the memory item being edited, so redraws don't wipe the box
+
+  function memoryRow(item) {
+    const row = el("div", "mem-item" + (item.status === "suggested" ? " suggested" : ""));
+    if (editingMemory === item.id) {
+      const box = el("input");
+      box.maxLength = 200;
+      box.value = item.text;
+      box.setAttribute("aria-label", "What it should say");
+      const save = async () => {
+        if (await post("/api/memory", { op: "edit", id: item.id, text: box.value })) editingMemory = null;
+      };
+      box.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") save();
+        if (event.key === "Escape") { editingMemory = null; row.replaceWith(memoryRow(item)); }
+      });
+      row.append(box, button("Save", "primary", "Save this change", save),
+        button("Cancel", "", "Leave it as it was", () => { editingMemory = null; row.replaceWith(memoryRow(item)); }));
+      setTimeout(() => box.focus(), 0);
+      return row;
+    }
+    row.append(el("span", "mem-text", item.text));
+    if (item.status === "suggested") {
+      row.append(
+        button("Keep", "primary", "Remember this", () => post("/api/memory", { op: "keep", id: item.id })),
+        button("Discard", "", "Don't remember this", () => post("/api/memory", { op: "discard", id: item.id }))
+      );
+    }
+    row.append(
+      button("Edit", "", "Change what this says", () => { editingMemory = item.id; row.replaceWith(memoryRow(item)); }),
+    );
+    if (item.status !== "suggested") {
+      row.append(button("Delete", "danger", "Forget this", () => post("/api/memory", { op: "delete", id: item.id })));
+    }
+    const when = item.at ? new Date(item.at * 1000).toLocaleDateString([], { day: "numeric", month: "short" }) : "";
+    row.append(el("span", "mem-source", "From: " + item.source + (when ? " · " + when : "")));
+    return row;
+  }
+
+  function renderMemory(memory) {
+    $("memory-status").textContent = memory.paused ? "Paused" : "Learning";
+    $("memory-status").className = "status " + (memory.paused ? "off" : "on");
+    $("memory-pause").textContent = memory.paused ? "Learning is paused — turn back on" : "Pause learning";
+    $("memory-pause").onclick = () => post("/api/memory", { op: "pause", on: !memory.paused });
+    const kinds = $("memory-kind");
+    if (!kinds.options.length) {
+      kinds.replaceChildren(...Object.entries(memory.kinds).map(([value, label]) => new Option(label, value)));
+      kinds.value = "fact";
+    }
+    if (editingMemory && !memory.items.some((item) => item.id === editingMemory)) editingMemory = null;
+    if (!editingMemory || !document.activeElement || document.activeElement.tagName !== "INPUT" ||
+        !document.activeElement.closest(".mem-item")) {
+      const waiting = memory.items.filter((item) => item.status === "suggested");
+      const known = memory.items.filter((item) => item.status !== "suggested");
+      const waitingNodes = waiting.map(memoryRow);
+      if (waiting.length) {
+        waitingNodes.unshift(el("p", "mem-kind", "Learned, waiting for you to keep or discard (" + waiting.length + ")"));
+      }
+      $("memory-waiting").replaceChildren(...waitingNodes);
+      const nodes = [];
+      for (const [kind, label] of Object.entries(memory.kinds)) {
+        const rows = known.filter((item) => item.kind === kind);
+        if (rows.length) nodes.push(el("p", "mem-kind", label), ...rows.map(memoryRow));
+      }
+      $("memory-items").replaceChildren(...nodes);
+      $("memory-count").textContent = known.length
+        ? "Show the " + known.length + " thing" + (known.length > 1 ? "s" : "") + " it knows"
+        : "Nothing learned yet";
+    }
+    const learner = memory.learner || {};
+    $("memory-learn").disabled = !!learner.busy;
+    $("memory-learn").textContent = learner.busy ? "Looking…" : "Look for things to learn now";
+    $("memory-note").textContent =
+      (learner.last ? learner.last + " " : "") +
+      (learner.waiting ? learner.waiting + " request" + (learner.waiting > 1 ? "s" : "") + " not looked at yet. " : "") +
+      "It looks by itself when a stream ends and when Producer starts.";
+    const summary = memory.summary || { fresh: [], by_itself: [] };
+    $("summary-section").hidden = summary.fresh.length === 0;
+    $("summary-list").replaceChildren(...summary.fresh.map((text) => el("li", "", text)));
+    $("summary-auto").textContent = summary.by_itself.length
+      ? "Doing by itself now: " + summary.by_itself.join(", ") + "."
+      : "Nothing is set to act by itself yet; everything asks first.";
+  }
+
+  function renderAutonomy(autonomy) {
+    const levels = Object.entries(autonomy.levels);
+    $("behaviours").replaceChildren(...autonomy.behaviours.map((behaviour) => {
+      const row = el("div", "behaviour");
+      const name = el("div", "behaviour-name");
+      name.append(el("strong", "", behaviour.name), el("span", "hint", behaviour.about + " Cost: " + behaviour.cost + "."));
+      const select = el("select");
+      select.setAttribute("aria-label", "How much “" + behaviour.name + "” may do by itself");
+      select.replaceChildren(...levels.map(([value, label]) => new Option(label, value)));
+      select.value = behaviour.level;
+      select.addEventListener("change", () => post("/api/autonomy", { op: "level", id: behaviour.id, level: select.value }));
+      row.append(name, select);
+      return row;
+    }));
+    const nodes = autonomy.suggestions.map((suggestion) => {
+      const row = el("div", "suggestion");
+      const text = el("div", "suggestion-text");
+      text.append(el("strong", "", suggestion.text),
+        el("span", "hint", (suggestion.because ? "Because " + suggestion.because + ". " : "") + "(" + suggestion.behaviour + ")"));
+      row.append(text,
+        button("Yes", "primary", "Do it", () => post("/api/autonomy", { op: "answer", id: suggestion.id, accept: true })),
+        button("No", "", "Not this time", () => post("/api/autonomy", { op: "answer", id: suggestion.id, accept: false })));
+      return row;
+    });
+    for (const behaviour of autonomy.behaviours.filter((b) => b.offer_raise)) {
+      const row = el("div", "suggestion");
+      const text = el("div", "suggestion-text");
+      text.append(el("strong", "", "You keep saying yes to “" + behaviour.name + "”. Let it do this by itself and tell you?"),
+        el("span", "hint", "You can move it back any time under Memory."));
+      row.append(text,
+        button("Yes, do it and tell me", "primary", "Raise this to Do it and tell me",
+          () => post("/api/autonomy", { op: "offer", id: behaviour.id, accept: true })),
+        button("Keep asking", "", "Leave it at Suggest", () => post("/api/autonomy", { op: "offer", id: behaviour.id, accept: false })));
+      nodes.push(row);
+    }
+    $("suggestions").replaceChildren(...nodes);
+    $("suggest-section").hidden = nodes.length === 0;
+  }
+
+  function renderCosts(costs) {
+    $("spend-total").textContent = money(costs.month_total) + " this month" + (costs.limit ? " of " + money(costs.limit) : "");
+    $("spend-total").className = "status " + (costs.over_limit ? "off" : "on");
+    $("spend-warning").hidden = !costs.over_limit;
+    $("spend-warning").textContent = costs.over_limit
+      ? "The monthly limit is reached. Watching, trackers, learning and design checks are paused. What you ask for directly still works."
+      : "";
+    const head = el("tr");
+    head.append(el("th", "", "Feature"), el("th", "", "Since start"), el("th", "", "This month"), el("th", "", "Calls"));
+    const rows = costs.rows.map((row) => {
+      const tr = el("tr");
+      tr.append(el("td", "", row.label + (row.automatic ? " (by itself)" : "")), el("td", "", money(row.session)),
+        el("td", "", money(row.month)), el("td", "", String(row.calls)));
+      return tr;
+    });
+    const total = el("tr", "total");
+    total.append(el("td", "", "Total"), el("td", "", money(costs.session_total)), el("td", "", money(costs.month_total)), el("td", "", ""));
+    $("spend-table").replaceChildren(head, ...rows, total);
+    if (document.activeElement !== $("spend-limit")) $("spend-limit").value = costs.limit || "";
+  }
+
   function render(state) {
+    if (state.memory) renderMemory(state.memory);
+    if (state.autonomy) renderAutonomy(state.autonomy);
+    if (state.costs) renderCosts(state.costs);
     renderBrain(state.brain, state.voice);
     renderObs(state.obs, state.confirm);
     slots = state.slots;
@@ -783,6 +933,21 @@
     };
   }
 
+  $("summary-seen").addEventListener("click", () => post("/api/memory", { op: "seen" }));
+  $("memory-learn").addEventListener("click", () => post("/api/memory", { op: "learn_now" }));
+  $("memory-wipe").addEventListener("click", () => {
+    if (confirm("Wipe everything Producer has learned about you? This can't be undone.")) post("/api/memory", { op: "wipe" });
+  });
+  $("memory-add").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = $("memory-text").value.trim();
+    if (text && (await post("/api/memory", { op: "add", text, kind: $("memory-kind").value }))) $("memory-text").value = "";
+  });
+  $("spend-limit-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const value = $("spend-limit").value.trim();
+    post("/api/costs", { limit: value ? Number(value) : null });
+  });
   $("undo").addEventListener("click", () => send({ type: "undo" }));
   $("say-form").addEventListener("submit", async (event) => {
     event.preventDefault();

@@ -30,6 +30,19 @@
   <div id="waiting"></div>
 </section>
 
+<section id="suggest-section" class="waiting" hidden>
+  <h2>Producer suggests</h2>
+  <p class="hint">Private. Nothing here happens unless you say yes.</p>
+  <div id="suggestions"></div>
+</section>
+
+<section id="summary-section" class="summary" hidden>
+  <h2>What Producer has learned lately</h2>
+  <ul id="summary-list"></ul>
+  <p id="summary-auto" class="hint"></p>
+  <div class="row"><button id="summary-seen" class="btn" type="button">Got it</button></div>
+</section>
+
 <section>
   <h2>Ask Producer</h2>
   <p id="voice-status" class="voice-status" role="status"></p>
@@ -160,6 +173,44 @@
     </label>
     <button class="btn primary">Add counter</button>
   </form>
+</section>
+
+<section>
+  <h2>Memory <span id="memory-status" class="status on">Learning</span></h2>
+  <p class="hint">Everything Producer has learned about you, kept only on this PC. Each line says where it came from. Edit or delete anything. It never holds keys, balances or account details, and nothing here can change what Producer is allowed to do.</p>
+  <div id="memory-waiting"></div>
+  <details id="memory-details">
+    <summary id="memory-count">Nothing learned yet</summary>
+    <div id="memory-items"></div>
+  </details>
+  <form id="memory-add">
+    <label>Tell it something to remember
+      <input id="memory-text" maxlength="200" autocomplete="off" placeholder="e.g. &quot;The board&quot; means my trades widget">
+    </label>
+    <select id="memory-kind" aria-label="What kind of thing"></select>
+    <button class="btn">Remember</button>
+  </form>
+  <div class="row">
+    <button id="memory-learn" class="btn" type="button">Look for things to learn now</button>
+    <button id="memory-pause" class="btn" type="button"></button>
+    <button id="memory-wipe" class="btn danger" type="button">Wipe everything…</button>
+  </div>
+  <p id="memory-note" class="hint"></p>
+  <h3>What it may do by itself</h3>
+  <p class="hint">Off: never. Suggest: asks you here first. Do it and tell me: does it and says so in Activity. Do it silently: does it with no notice. New behaviours start at Suggest. It never starts or stops your stream, at any level.</p>
+  <div id="behaviours"></div>
+</section>
+
+<section>
+  <h2>Spending <span id="spend-total" class="status on"></span></h2>
+  <p id="spend-warning" class="error" hidden></p>
+  <table id="spend-table" class="spend"></table>
+  <form id="spend-limit-form" class="setting">
+    <label for="spend-limit">Monthly limit in dollars <span class="hint">(empty for none)</span></label>
+    <input id="spend-limit" type="number" min="1" max="10000" step="1" inputmode="decimal">
+    <button class="btn">Save limit</button>
+  </form>
+  <p class="hint">Estimates from what Claude reports for each answer, so they can differ slightly from your bill. If you set a limit and reach it, the things Producer does by itself pause until next month; anything you ask for directly still works.</p>
 </section>
 
 <section>
