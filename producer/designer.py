@@ -71,14 +71,23 @@ async def design_widget(client: anthropic.AsyncAnthropic, name: str, description
         }],
     )
     slow = client.with_options(timeout=180.0, max_retries=1)
-    try:
+
+    async def ask():
         try:
             # If the model declines, let Anthropic retry on its default fallback model.
-            response = await slow.beta.messages.create(
+            return await slow.beta.messages.create(
                 **request, betas=["server-side-fallback-2026-07-01"], fallbacks="default"
             )
         except (anthropic.BadRequestError, TypeError):
-            response = await slow.messages.create(**request)
+            return await slow.messages.create(**request)
+
+    try:
+        response = await ask()
+        if response.stop_reason == "schema_enforcement_failed":
+            # Rare: the answer didn't fit the required shape. Anthropic's docs say asking again can work.
+            first, response = response, await ask()
+            response.usage.input_tokens += first.usage.input_tokens
+            response.usage.output_tokens += first.usage.output_tokens
     except anthropic.AuthenticationError:
         raise ActionError("Anthropic did not accept the API key.") from None
     except anthropic.APIConnectionError:

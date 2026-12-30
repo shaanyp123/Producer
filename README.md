@@ -1,7 +1,7 @@
 # Producer
 
 An AI stream producer that runs on your Windows PC next to OBS.
-It is being built in steps. **So far: the overlay with six kinds of widget plus custom ones made on request, OBS control, push-to-talk or typed requests, and background trackers.**
+It is being built in steps. **So far: the overlay with six kinds of widget plus custom ones made on request, OBS control, push-to-talk or typed requests, background trackers, and one-click updates.**
 
 ## What you need
 
@@ -113,17 +113,32 @@ If you ask for something none of the built-in widgets can do, Producer designs a
 
 It takes up to a minute and costs roughly 10 to 20 cents, once. After that it's in **Saved custom widgets** in the control panel, and showing it again ("bring back the win streak") is instant and free. Update it by voice like anything else ("streak is three").
 
+- To see a new widget before your viewers do, turn on **Approve newly designed widgets before they go on stream** under **Settings and updates**. A new design then appears in the control panel first, exactly as it will look, with **Approve and show on stream** and **Discard** buttons. Only that click can put it live; asking by voice can't skip it.
 - If you don't like how one came out, say **undo** and ask again with more detail.
 - **Delete** in Saved custom widgets removes one for good (Undo brings it back).
 - Custom widgets run in a locked frame on the overlay: no internet, no sound, no files, and no way to reach the control panel, OBS or your PC. They receive their own numbers and nothing else.
 
 ## Updating to a newer version
 
+At the bottom of the control panel, under **Settings and updates**:
+
+1. Click **Check for updates**. (Producer also checks by itself a few seconds after it starts.)
+2. If it says a newer version is ready, click **Update and restart**.
+
+Producer downloads the new version, swaps it in, and starts itself again in the same black window. It takes a few seconds. The control panel reconnects by itself, and whatever is on the overlay stays on screen.
+
+- Your keys (`.env`), your widgets and settings (`data`) are never touched.
+- There is nothing to unblock. Windows only blocks files a web browser downloaded, and this download is done by Producer itself.
+- It won't update while you are live, because it restarts Producer. Update before or after the stream.
+- If a download is damaged or incomplete, nothing is changed and the panel tells you.
+- A copy of the files it replaced is kept in `data\update\previous`, in case you ever need to go back.
+
+**The very first time** (to get the version that has this button), update by hand once more:
+
 1. Close the black Producer window.
 2. Download the new ZIP, right-click it → Properties → tick **Unblock** → OK.
 3. Unzip it and copy everything inside over your existing Producer folder, choosing **Replace**.
-   Your settings (`.env`) and saved counters (`data`) are not in the ZIP, so they are kept.
-4. Double-click **start.bat**.
+4. Double-click **start.bat**, then click **Update and restart** once so Producer knows which version it has.
 
 ## Privacy and safety
 

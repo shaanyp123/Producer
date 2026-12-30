@@ -150,3 +150,16 @@ summary { cursor: pointer; color: var(--dim); font-size: 13px; font-weight: 700;
 #log .heard { display: block; }
 
 [hidden] { display: none !important; }
+
+/* A newly designed widget waiting for approval, previewed in its locked frame. */
+.waiting { border-color: var(--green); }
+.waiting-row { display: grid; gap: 8px; margin-top: 10px; }
+.preview {
+  overflow: auto;
+  max-width: 100%;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px dashed var(--green-edge);
+  background: #1b1f1c; /* stands in for the stream picture behind the widget */
+}
+.preview iframe { display: block; border: 0; width: 320px; height: 120px; background: transparent; color-scheme: normal; }

@@ -265,6 +265,8 @@ class Brain:
         self.cost = 0.0
         self.requests = 0
         self._earlier: deque[str] = deque(maxlen=4)
+        # Set by the server: True when new designs must be approved in the panel first.
+        self.needs_approval = lambda: False
         self.set_key(os.environ.get("ANTHROPIC_API_KEY", ""))
 
     def set_key(self, key: str) -> None:
@@ -313,7 +315,11 @@ class Brain:
         store = self.core.store
         state: dict[str, Any] = {
             "widgets": [_summary(store._with_design(w)) for w in store.widgets.values()],
-            "saved_custom_widgets": [{"name": d["name"], "what": d["description"][:120]} for d in store.library.view()],
+            "saved_custom_widgets": [
+                {"name": d["name"], "what": d["description"][:120],
+                 **({"waiting_for_streamer_approval": True} if d["pending"] else {})}
+                for d in store.library.view()
+            ],
         }
         if obs.connected:
             state["obs"] = {
@@ -384,6 +390,9 @@ class Brain:
         finally:
             self.designing = None
         self._count(response)
+        if self.needs_approval():
+            self.core.store.library.save({**design, "pending": True})
+            return f"Designed “{name}”. It's waiting for you to approve it in the control panel"
         saved = self.core.store.library.save(design)
         await self.core.execute({"type": "custom.show", "template": saved["id"], "fresh": True})
         return f"Made a new widget “{name}” and saved it"

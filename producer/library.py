@@ -61,6 +61,7 @@ class Library:
 
     def view(self) -> list[dict[str, Any]]:
         return [
-            {"id": key, "name": item["name"], "description": item.get("description", "")}
+            {"id": key, "name": item["name"], "description": item.get("description", ""),
+             "pending": bool(item.get("pending"))}
             for key, item in self.items.items()
         ]

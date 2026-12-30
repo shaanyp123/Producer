@@ -20,6 +20,7 @@ from .config import Config
 from .core import Core
 from .settings import save_env_value
 from .state import ActionError
+from .updater import UpdateError, Updater
 from .voice import Voice
 
 # Things speech-to-text tends to "hear" in silence. Treated as nothing said.
@@ -60,6 +61,7 @@ def create_app(
     env_path: Path | None = None,
     config: Config | None = None,
     use_voice: bool = True,
+    updater: Updater | None = None,
 ) -> FastAPI:
     store = core.store
     hub = Hub(core)
@@ -87,9 +89,19 @@ def create_app(
         names = core.obs.scenes + [w["title"] for w in store.widgets.values()]
         return "Stream producer commands. " + ", ".join(names[:30])
 
-    voice = Voice(config or Config(), heard, key_action, hub.broadcast, speech_hints, brain.overheard)
+    config = config or Config()
+    voice = Voice(config, heard, key_action, hub.broadcast, speech_hints, brain.overheard)
     hub.voice = voice
     core.panel_extras["voice"] = voice.view
+    brain.needs_approval = lambda: bool(config["approve_new_widgets"])
+    core.panel_extras["options"] = lambda: {"approve_new_widgets": bool(config["approve_new_widgets"])}
+    if updater is not None:
+        updater.on_change = hub.broadcast
+        core.panel_extras["update"] = updater.view
+
+    async def check_for_update() -> None:
+        await asyncio.sleep(5)
+        await updater.check(quiet=True)
     app_state = {"brain": brain, "voice": voice}
 
     @asynccontextmanager
@@ -97,6 +109,8 @@ def create_app(
         tasks = [asyncio.create_task(core.obs.run())]
         if use_voice:
             tasks.append(asyncio.create_task(voice.start()))
+        if updater is not None:
+            tasks.append(asyncio.create_task(check_for_update()))
         yield
         for task in tasks:
             task.cancel()
@@ -229,6 +243,70 @@ def create_app(
             await hub.broadcast()
             return {"did": "OK"}
         except ActionError as err:
+            return refused(err)
+
+    @app.post("/api/option")
+    async def option(request: Request):
+        try:
+            body = await read_json(request)
+            if body.get("name") != "approve_new_widgets":
+                raise ActionError("That request was not understood.")
+            config.set("approve_new_widgets", bool(body.get("on")))
+            await hub.broadcast()
+            return {"did": "OK"}
+        except ActionError as err:
+            return refused(err)
+
+    # ---- newly designed widgets waiting for approval -------------------------
+    # Only these page-click routes can approve one. Voice, typed requests and
+    # background listening have no way to.
+
+    def waiting_design(ref: Any) -> dict[str, Any]:
+        design = store.library.items.get(str(ref or ""))
+        if not design or not design.get("pending"):
+            raise ActionError("That widget is no longer waiting for approval.")
+        return design
+
+    @app.post("/api/widget-preview")
+    async def widget_preview(request: Request):
+        """The design itself, for the control panel to show in the same locked frame the overlay uses."""
+        try:
+            design = waiting_design((await read_json(request)).get("id"))
+            return {"name": design["name"], "html": design["html"], "data": design.get("default_data") or {}}
+        except ActionError as err:
+            return refused(err)
+
+    @app.post("/api/widget-approval")
+    async def widget_approval(request: Request):
+        try:
+            body = await read_json(request)
+            design = waiting_design(body.get("id"))
+            if body.get("accept"):
+                store.library.save({k: v for k, v in design.items() if k != "pending"})
+                did = await core.run({"type": "custom.show", "template": design["id"], "fresh": True}, source="panel")
+                return {"did": did}
+            store.library.delete(design["id"])
+            store.add_log(f"Discarded the new widget “{design['name']}”", source="panel")
+            await hub.broadcast()
+            return {"did": "Discarded."}
+        except ActionError as err:
+            return refused(err)
+
+    @app.post("/api/update")
+    async def update(request: Request):
+        try:
+            op = (await read_json(request)).get("op")
+            if updater is None:
+                raise ActionError("Updates aren't available in this copy.")
+            if op == "check":
+                await updater.check()
+                return {"did": updater.message}
+            if op == "install":
+                did = await updater.install()
+                store.add_log(did, source="panel")
+                return {"did": did}
+            raise ActionError("That request was not understood.")
+        except (ActionError, UpdateError) as err:
             return refused(err)
 
     async def serve_socket(ws: WebSocket, group: set[WebSocket], view) -> None:

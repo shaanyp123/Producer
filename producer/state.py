@@ -615,6 +615,8 @@ class Store:
         design = self.library.find(action.get("template"))
         if design is None:
             raise ActionError(f"There is no saved widget called “{action.get('template')}”.")
+        if design.get("pending"):
+            raise ActionError(f"“{design['name']}” is waiting for you to approve it in the control panel.")
         for widget in self.widgets.values():
             if widget["kind"] == "custom" and widget["template"] == design["id"]:
                 widget["visible"] = True

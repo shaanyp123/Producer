@@ -42,11 +42,21 @@ echo.
 
 :run
 if not exist ".env" copy ".env.example" ".env" >nul
-".venv\Scripts\python.exe" -m producer
-echo.
-echo Producer has stopped.
-pause
-exit /b 0
+rem Everything in the brackets below is read in one go before Producer starts,
+rem so an update can safely replace this file while it is running.
+rem Exit code 42 means "I just updated myself, start me again".
+(
+  ".venv\Scripts\python.exe" -m producer
+  if errorlevel 42 if not errorlevel 43 (
+    set "PRODUCER_OPEN_PANEL=0"
+    call "%~f0"
+    exit /b 0
+  )
+  echo.
+  echo Producer has stopped.
+  pause
+  exit /b 0
+)
 
 :nopython
 echo.

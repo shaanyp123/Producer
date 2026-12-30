@@ -1,4 +1,4 @@
-"""Small saved preferences: the push-to-talk key, counter keys and microphone."""
+"""Small saved preferences: the push-to-talk key, counter keys, microphone and options."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ DEFAULTS: dict[str, Any] = {
     "counter_keys": {},      # key name -> {"id": widget id, "item": part number, "delta": +1 or -1}
     "always_listen": True,   # background listening for trackers (only runs while a tracker exists)
     "microphone": None,      # device name; None means "find the Yeti, else Windows default"
+    "approve_new_widgets": False,  # newly designed widgets wait for a click in the panel before going live
 }
 
 

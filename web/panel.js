@@ -218,7 +218,93 @@
     $("empty").hidden = widgets.length > 0;
   }
 
-  function renderSaved(saved) {
+  // ---- Newly designed widgets waiting for approval -------------------------
+  // Each is previewed in the same locked frame the overlay uses (frame.js).
+
+  const previews = new Map(); // design id -> { row, frame, data, ready }
+
+  addEventListener("message", (event) => {
+    for (const entry of previews.values()) {
+      if (!entry.frame || event.source !== entry.frame.contentWindow || !event.data) continue;
+      if (event.data.type === "ready") {
+        event.source.postMessage({ type: "data", data: entry.data }, "*");
+      } else if (event.data.type === "size") {
+        entry.frame.style.width = Math.max(40, Math.min(760, Number(event.data.width) || 0)) + "px";
+        entry.frame.style.height = Math.max(30, Math.min(560, Number(event.data.height) || 0)) + "px";
+      }
+    }
+  });
+
+  async function loadPreview(entry, id) {
+    try {
+      const response = await fetch("/api/widget-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!response.ok) return;
+      const design = await response.json();
+      entry.data = design.data;
+      entry.frame = window.ProducerFrame.create("Preview of " + design.name, design.html);
+      entry.row.querySelector(".preview").append(entry.frame);
+    } catch (err) {
+      /* the panel shows "not running" elsewhere */
+    }
+  }
+
+  function renderWaiting(waiting) {
+    $("waiting-section").hidden = waiting.length === 0;
+    const seen = new Set();
+    for (const item of waiting) {
+      seen.add(item.id);
+      if (previews.has(item.id)) continue;
+      const row = el("div", "waiting-row");
+      const answer = (accept) => post("/api/widget-approval", { id: item.id, accept });
+      const buttons = el("div", "row");
+      buttons.append(
+        button("Approve and show on stream", "primary", "Put " + item.name + " on the overlay", () => answer(true)),
+        button("Discard", "danger", "Throw " + item.name + " away", () => answer(false))
+      );
+      row.append(el("strong", "", item.name), el("div", "preview"), buttons);
+      const entry = { row, frame: null, data: {} };
+      previews.set(item.id, entry);
+      $("waiting").append(row);
+      loadPreview(entry, item.id);
+    }
+    for (const [id, entry] of previews) {
+      if (seen.has(id)) continue;
+      entry.row.remove();
+      previews.delete(id);
+    }
+  }
+
+  const UPDATE_TEXT = {
+    unknown: "Not checked for updates yet.",
+    checking: "Checking for updates…",
+  };
+
+  function renderSettings(options, update) {
+    const approve = options.approve_new_widgets;
+    $("approve-new").textContent = approve ? "On — turn off" : "Off — turn on";
+    $("approve-new").onclick = () => post("/api/option", { name: "approve_new_widgets", on: !approve });
+    if (!update) {
+      $("update-status").textContent = "Updates aren't available in this copy.";
+      $("update-check").hidden = true;
+      return;
+    }
+    const version = update.version ? " (this is version " + update.version + ")" : "";
+    $("update-status").textContent = update.developer_copy
+      ? "Developer copy: update with git."
+      : (update.message || UPDATE_TEXT[update.status] || "") + version;
+    $("update-check").hidden = update.developer_copy;
+    $("update-check").disabled = !update.can_install;
+    $("update-install").hidden = update.status !== "available";
+    $("update-install").disabled = !update.can_install;
+  }
+
+  function renderSaved(all) {
+    renderWaiting(all.filter((item) => item.pending));
+    const saved = all.filter((item) => !item.pending);
     $("saved-section").hidden = saved.length === 0;
     $("saved").replaceChildren(
       ...saved.map((item) => {
@@ -381,6 +467,7 @@
     fillSlots($("new-slot"));
     renderWidgets(state.widgets);
     renderSaved(state.saved || []);
+    renderSettings(state.options || {}, state.update);
     renderLog(state.log);
     $("undo").disabled = !state.undo;
     $("undo").title = state.undo ? "Undo: " + state.undo : "Nothing to undo";
@@ -428,6 +515,8 @@
   $("microphone").addEventListener("change", () =>
     post("/api/voice", { op: "microphone", name: $("microphone").value })
   );
+  $("update-check").addEventListener("click", () => post("/api/update", { op: "check" }));
+  $("update-install").addEventListener("click", () => post("/api/update", { op: "install" }));
   $("confirm-yes").addEventListener("click", () => post("/api/confirm", { id: confirmId, accept: true }));
   $("confirm-no").addEventListener("click", () => post("/api/confirm", { id: confirmId, accept: false }));
   $("obs-password-form").addEventListener("submit", async (event) => {

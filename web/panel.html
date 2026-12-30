@@ -81,6 +81,12 @@
   <p id="empty" class="hint">Nothing yet. Ask for a widget above, or add a counter below.</p>
 </section>
 
+<section id="waiting-section" class="waiting" hidden>
+  <h2>New widget waiting for your OK</h2>
+  <p class="hint">This is how it will look. It is not on stream until you approve it.</p>
+  <div id="waiting"></div>
+</section>
+
 <section id="saved-section" hidden>
   <h2>Saved custom widgets</h2>
   <div id="saved"></div>
@@ -103,10 +109,21 @@
 </section>
 
 <section>
+  <h2>Settings and updates</h2>
+  <p class="setting">Approve newly designed widgets before they go on stream:
+    <button id="approve-new" class="btn" type="button"></button></p>
+  <p class="setting"><span id="update-status" role="status"></span>
+    <button id="update-check" class="btn" type="button">Check for updates</button>
+    <button id="update-install" class="btn primary" type="button" hidden>Update and restart</button></p>
+  <p class="hint">Updating takes a few seconds and restarts Producer. Your keys, settings and widgets are kept.</p>
+</section>
+
+<section>
   <h2>Activity</h2>
   <ol id="log"></ol>
 </section>
 
+<script src="/static/frame.js"></script>
 <script src="/static/panel.js"></script>
 </body>
 </html>

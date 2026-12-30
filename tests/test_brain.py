@@ -285,7 +285,7 @@ def test_bad_designs_are_refused_and_nothing_is_shown(tmp_path):
     for bad in (design_reply(stop="refusal"), design_reply(stop="max_tokens"), design_reply(stop="schema_enforcement_failed"),
                 design_reply(data="not json"), design_reply(data="[1,2]"), design_reply(html="<b>no script</b>"),
                 design_reply(html="<script>function render(){}</script>" + "x" * 70000)):
-        b, core = design_rig([reply(tool("custom_widget_create", name="Thing", description="a thing")), reply(text("Sorry."), stop="end_turn")], [bad], tmp_path)
+        b, core = design_rig([reply(tool("custom_widget_create", name="Thing", description="a thing")), reply(text("Sorry."), stop="end_turn")], [bad, bad], tmp_path)   # twice: a misshapen answer is asked for once more
         run(b.handle("make a thing", "voice"))
         assert not core.store.widgets and not core.store.library.items
 
@@ -306,3 +306,24 @@ def test_deleting_a_saved_widget_can_be_undone(tmp_path):
     assert core.store.find("thing") and (tmp_path / "widgets" / "thing.json").exists()
     with pytest.raises(Exception):
         core.store.apply({"type": "custom.data", "id": "thing", "data": {"big": "x" * 5000}})
+
+
+def test_new_widget_waits_for_approval_when_the_option_is_on(tmp_path):
+    b, core = design_rig(
+        [reply(tool("custom_widget_create", name="Win Streak", description="flame")),
+         reply(tool("custom_widget_show", name="win streak")), reply(text("It's waiting for your approval."), stop="end_turn")],
+        [design_reply()], tmp_path)
+    b.needs_approval = lambda: True
+    assert "waiting for you to approve" in run(b.handle("make me a win streak", "voice"))
+    assert not core.store.widgets and core.store.library.view()[0]["pending"]
+    run(b.handle("show the win streak", "voice"))                  # asking by voice can't skip the click
+    assert not core.store.widgets
+    assert "waiting_for_streamer_approval" in b.client.calls[1]["messages"][0]["content"]
+
+
+def test_design_is_asked_for_once_more_if_the_answer_did_not_fit(tmp_path):
+    b, core = design_rig([reply(tool("custom_widget_create", name="Thing", description="a thing"))],
+                         [design_reply(stop="schema_enforcement_failed"), design_reply()], tmp_path)
+    run(b.handle("make a thing", "voice"))
+    assert core.store.find("thing")["kind"] == "custom" and len(b.client.design_calls) == 2
+    assert 0.16 < b.cost < 0.18                                    # both tries are counted

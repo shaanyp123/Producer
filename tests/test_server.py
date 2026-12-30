@@ -102,3 +102,36 @@ def test_voice_settings_route(tmp_path):
     assert c.post("/api/voice", json={"op": "set_counter_key", "id": "deaths", "item": 9}).status_code == 400
     assert c.post("/api/voice", json={"op": "cancel"}).status_code == 200
     assert c.post("/api/voice", json={"op": "nope"}).status_code == 400
+
+
+def test_waiting_widget_is_approved_or_discarded_only_from_the_panel(tmp_path):
+    c = client(tmp_path)
+    store = c.app.state.parts["brain"].core.store
+    design = {"name": "Win Streak", "description": "d", "html": "<script>function render(d){}</script>",
+              "default_data": {"streak": 0}, "data_notes": "n", "pending": True}
+    store.library.save(design)
+    assert c.post("/api/option", json={"name": "approve_new_widgets", "on": True}).status_code == 200
+    assert c.app.state.parts["brain"].needs_approval() is True
+    assert c.post("/api/action", json={"type": "custom.show", "template": "win-streak"}).status_code == 400
+    assert c.post("/api/widget-preview", json={"id": "win-streak"}).json()["data"] == {"streak": 0}
+    evil = {"Origin": "https://evil.example"}
+    assert c.post("/api/widget-approval", json={"id": "win-streak", "accept": True}, headers=evil).status_code == 403
+    assert c.post("/api/widget-approval", json={"id": "win-streak", "accept": True}).status_code == 200
+    assert store.find("win streak")["kind"] == "custom" and not store.library.view()[0]["pending"]
+    assert c.post("/api/widget-preview", json={"id": "win-streak"}).status_code == 400     # only while waiting
+    store.library.save({**design, "name": "Other"})
+    assert c.post("/api/widget-approval", json={"id": "other", "accept": False}).status_code == 200
+    assert "other" not in store.library.items
+
+
+def test_update_route(tmp_path):
+    from producer.updater import Updater
+    core = Core(Store(tmp_path / "s.json"), ObsClient(port=1))
+    from producer.config import Config
+    restarts = []
+    up = Updater(tmp_path, lambda: restarts.append(1), fetch=lambda url, accept=None: b"c" * 40)
+    c = TestClient(create_app(core, PORT, tmp_path / ".env", Config(), use_voice=False, updater=up), base_url=BASE)
+    assert c.post("/api/update", json={"op": "check"}).status_code == 200
+    assert core.panel_view()["update"]["status"] == "available"
+    assert c.post("/api/update", json={"op": "install"}).status_code == 400    # the fake download isn't a ZIP
+    assert not restarts

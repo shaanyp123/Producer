@@ -16,6 +16,7 @@ from .obs import ObsClient
 from .server import create_app
 from .settings import load_env
 from .state import Store
+from .updater import RESTART_CODE, Updater
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -37,7 +38,16 @@ def main() -> None:
         password=os.environ.get("OBS_WEBSOCKET_PASSWORD", ""),
         port=env_int("OBS_WEBSOCKET_PORT", 4455),
     )
-    app = create_app(Core(store, obs), port, env_path, Config(ROOT / "data" / "config.json"))
+
+    def restart() -> None:
+        # Everything is already saved to disk; start.bat starts Producer again.
+        threading.Timer(1.0, os._exit, [RESTART_CODE]).start()
+
+    def not_now() -> str | None:
+        return "You're live. Update after the stream, because it restarts Producer." if obs.streaming else None
+
+    updater = Updater(ROOT, restart, not_now)
+    app = create_app(Core(store, obs), port, env_path, Config(ROOT / "data" / "config.json"), updater=updater)
 
     base = f"http://127.0.0.1:{port}"
     print()
