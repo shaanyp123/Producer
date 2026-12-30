@@ -68,6 +68,9 @@ class FakeObs:
 
     def answer(self, kind: str, d: dict):
         self.requests.append(kind)
+        if kind == "GetSourceScreenshot":
+            self.screenshots = getattr(self, "screenshots", 0) + 1
+            return True, {"imageData": "data:image/jpg;base64," + "A" * 200 + str(getattr(self, "frame", 0))}, []
         if kind == "GetSceneList":
             scenes = [{"sceneName": s, "sceneIndex": i} for i, s in enumerate(reversed(self.scenes))]
             return True, {"currentProgramSceneName": self.current, "scenes": scenes}, []

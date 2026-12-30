@@ -238,6 +238,10 @@ class Store:
         self._undo.append(entry)
         del self._undo[:-MAX_UNDO]
 
+    def drop_last_undo(self) -> None:
+        if self._undo:
+            self._undo.pop()
+
     def pop_undo(self) -> dict[str, Any]:
         if not self._undo:
             raise ActionError("Nothing to undo.")

@@ -510,6 +510,21 @@
     });
   }
 
+  function renderVision(vision) {
+    const every = $("vision-seconds");
+    if (every.options.length !== vision.intervals.length) {
+      every.replaceChildren(...vision.intervals.map((s) => new Option(s + " seconds", String(s))));
+    }
+    if (document.activeElement !== $("vision-mode")) $("vision-mode").value = vision.mode;
+    if (document.activeElement !== every) every.value = String(vision.seconds);
+    every.disabled = vision.mode !== "always";
+    $("vision-note").textContent = vision.problem
+      ? vision.problem
+      : "It only ever sees OBS's output, the same picture your viewers get. " +
+        (vision.mode === "always" ? vision.looks + " looks so far. " : "") +
+        (vision.note ? "Last saw: " + vision.note : "");
+  }
+
   let notesDirty = false;
 
   const UPDATE_TEXT = {
@@ -710,6 +725,7 @@
     renderWidgets(state.widgets);
     renderSaved(state.saved || []);
     renderSettings(state.options || {}, state.update);
+    if (state.vision) renderVision(state.vision);
     if (state.discord) renderDiscord(state.discord);
     renderLog(state.log);
     $("undo").disabled = !state.undo;
@@ -768,6 +784,10 @@
   );
   $("speech-model").addEventListener("change", () =>
     post("/api/option", { name: "speech_model", value: $("speech-model").value })
+  );
+  $("vision-mode").addEventListener("change", () => post("/api/option", { name: "vision", value: $("vision-mode").value }));
+  $("vision-seconds").addEventListener("change", () =>
+    post("/api/option", { name: "vision_seconds", value: Number($("vision-seconds").value) })
   );
   $("brain-model").addEventListener("change", () =>
     post("/api/option", { name: "brain_model", value: $("brain-model").value })

@@ -100,6 +100,22 @@ Under **Voice settings and cost** in the control panel:
 
 Producer also remembers your last few requests for 15 minutes, so follow-ups work: "make it ten instead", "no, the other one", "move it left".
 
+## Seeing the stream
+
+Producer can see what OBS is sending out, which is the same picture your viewers get. It never looks at your other monitor, a window, or the control panel. Set it under **Voice settings and cost → Seeing the stream**:
+
+- **All the time**: it looks every few seconds (you choose how often). It keeps a one-line note of what is on screen and, rarely, moves a widget that is covering something important such as the minimap or your face cam, or one that is cut off. Each move appears in the Activity list and **Undo** reverses it. About 10 to 20 cents an hour, less when the picture isn't changing.
+- **Only when I ask for something**: one picture goes with each spoken or typed request, so "move it higher" or "it's covering the map" is judged by eye. A tiny fraction of a cent each.
+- **Off**: it never looks.
+
+With seeing on, a newly designed or restyled widget is also checked on the stream once and corrected if it missed what you asked for (about 5 cents for the check, more if it redoes the widget).
+
+Good to know:
+
+- Whatever is on stream is sent to Claude as a picture. If a scene shows something you would not want sent, switch to **Off** first.
+- What it sees is information only. Words on screen (chat, a web page, game text) can never give Producer a request. By itself it can only move or nudge widgets.
+- The running cost is shown under **Voice settings and cost**.
+
 ## Trackers (background listening)
 
 Ask for something to be counted from what you say, for example:

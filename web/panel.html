@@ -52,6 +52,15 @@
         <option value="fast">Fast (a fraction of a cent per request)</option>
         <option value="smart">Smarter (about 1 cent per request)</option>
       </select></p>
+    <p class="setting"><label for="vision-mode">Seeing the stream</label>
+      <select id="vision-mode">
+        <option value="off">Off</option>
+        <option value="ask">Only when I ask for something</option>
+        <option value="always">All the time</option>
+      </select>
+      <label for="vision-seconds">a look every</label>
+      <select id="vision-seconds"></select></p>
+    <p id="vision-note" class="hint"></p>
     <label for="notes">Notes for Producer <span class="hint">(names you use, people, tickers, how you like things done)</span></label>
     <textarea id="notes" rows="5" maxlength="2000" placeholder="e.g. &quot;The board&quot; means the trades widget. My friends are Dave and Sam. I mostly trade NVDA, SPY and TSLA. Put new counters top right."></textarea>
     <div class="row"><button id="notes-save" class="btn" type="button">Save notes</button></div>

@@ -108,11 +108,16 @@ async def design_widget(
             f"\n\nThe streamer's own words (spoken, so there may be transcription slips). Where they are more "
             f"specific than the summary above, go by them:\n<said>{said[:600]}</said>"
         )
+    response = await _ask(client, content, DESIGN_SCHEMA)
+    return _read(response, name, description), response
+
+
+async def _ask(client: anthropic.AsyncAnthropic, content: Any, schema: dict[str, Any]):
     request: dict[str, Any] = dict(
         model=DESIGN_MODEL,
         max_tokens=16000,
         system=DESIGN_SYSTEM,
-        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": DESIGN_SCHEMA}},
+        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
         messages=[{"role": "user", "content": content}],
     )
     slow = client.with_options(timeout=180.0, max_retries=1)
@@ -144,22 +149,82 @@ async def design_widget(
         raise ActionError("Claude declined to make that widget.")
     if response.stop_reason != "end_turn":
         raise ActionError("The new widget didn't come out right. Try asking again.")
+    return response
+
+
+def _raw(response) -> dict[str, Any]:
     try:
-        text = next(b.text for b in reversed(response.content) if b.type == "text")
-        raw = json.loads(text)
+        raw = json.loads(next(b.text for b in reversed(response.content) if b.type == "text"))
+    except (StopIteration, ValueError, TypeError):
+        raise ActionError("The new widget didn't come out right. Try asking again.") from None
+    if not isinstance(raw, dict):
+        raise ActionError("The new widget didn't come out right. Try asking again.")
+    return raw
+
+
+def _read(response, name: str, description: str, raw: dict[str, Any] | None = None) -> dict[str, Any]:
+    raw = raw if raw is not None else _raw(response)
+    try:
         html, notes = raw["html"], raw["data_notes"]
         data = json.loads(raw["default_data_json"])
-    except (StopIteration, KeyError, ValueError, TypeError):
+    except (KeyError, ValueError, TypeError):
         raise ActionError("The new widget didn't come out right. Try asking again.") from None
     if not isinstance(html, str) or not isinstance(data, dict) or "render" not in html:
         raise ActionError("The new widget didn't come out right. Try asking again.")
     if len(html) > MAX_HTML or len(json.dumps(data)) > MAX_DATA:
         raise ActionError("The new widget came out too big. Try asking for something simpler.")
-    design = {
+    return {
         "name": name,
         "description": description,
         "html": html,
         "default_data": data,
         "data_notes": str(notes)[:600],
     }
-    return design, response
+
+
+REVIEW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "looks_right": {"type": "boolean"},
+        "what_is_wrong": {"type": "string"},
+        "html": {"type": "string"},
+        "default_data_json": {"type": "string"},
+        "data_notes": {"type": "string"},
+    },
+    "required": ["looks_right", "what_is_wrong", "html", "default_data_json", "data_notes"],
+    "additionalProperties": False,
+}
+
+REVIEW_NOTE = """You designed the widget below a moment ago. The picture shows the live stream right now, with \
+your widget drawn on top of whatever the streamer is showing (ignore everything that is not your widget).
+
+Compare what you see with what was asked. Look for: the requested thing not actually visible or not actually \
+changed; a part missing or cut off; text too small to read; empty see-through space around the panel; \
+anything broken.
+
+- If it matches what was asked, answer looks_right true and leave html, default_data_json and data_notes as \
+empty strings. Do not redo a widget that is fine; small matters of taste are not a reason to change it.
+- If it clearly misses, answer looks_right false, say what is wrong in one sentence, and return the complete \
+corrected widget, keeping the same data keys."""
+
+
+async def review_widget(
+    client: anthropic.AsyncAnthropic, design: dict[str, Any], asked: str, said: str, picture: str
+) -> tuple[dict[str, Any] | None, Any]:
+    """Show the designer how its widget came out on stream. Returns (corrected design or None, api_response)."""
+    words = (
+        f"{REVIEW_NOTE}\n\nWidget name: {design['name']}\n\nWhat was asked: {asked}\n\n"
+        + (f"The streamer's own words: <said>{said[:600]}</said>\n\n" if said else "")
+        + f"<current_html>\n{design.get('html', '')}\n</current_html>\n\n"
+        f"<current_default_data>{json.dumps(design.get('default_data') or {})}</current_default_data>\n\n"
+        f"<current_data_notes>{design.get('data_notes', '')}</current_data_notes>"
+    )
+    content = [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": picture}},
+        {"type": "text", "text": words},
+    ]
+    response = await _ask(client, content, REVIEW_SCHEMA)
+    raw = _raw(response)
+    if raw.get("looks_right") is not False:
+        return None, response
+    return _read(response, design["name"], design.get("description", ""), raw), response

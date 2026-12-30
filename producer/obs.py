@@ -213,6 +213,23 @@ class ObsClient:
             raise ObsError(status.get("comment") or f"OBS refused ({request_type}).")
         return reply.get("responseData") or {}
 
+    async def screenshot(self, width: int = 960) -> str | None:
+        """What OBS is sending out right now (the current scene), as a base64 JPEG. None if it can't be had."""
+        if not self.connected or not self.current_scene:
+            return None
+        try:
+            data = await self.request("GetSourceScreenshot", {
+                "sourceName": self.current_scene,
+                "imageFormat": "jpg",
+                "imageWidth": max(320, min(1920, int(width))),
+                "imageCompressionQuality": 70,
+            })
+        except ObsError:
+            return None
+        image = str(data.get("imageData") or "")
+        image = image.split(",", 1)[1] if image.startswith("data:") and "," in image else image
+        return image if 100 < len(image) < 4_000_000 else None
+
     async def refresh(self) -> None:
         """Re-read everything the control panel shows."""
         scene_list = await self.request("GetSceneList")

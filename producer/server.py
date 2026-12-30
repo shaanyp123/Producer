@@ -25,6 +25,7 @@ from .discord_bot import DiscordBot
 from .settings import save_env_value
 from .state import ActionError
 from .updater import UpdateError, Updater
+from .vision import INTERVALS, MODES, Watcher
 from .voice import Voice
 
 # Things speech-to-text tends to "hear" in silence. Treated as nothing said.
@@ -133,6 +134,11 @@ def create_app(
         "notes": str(config["notes"]),
     }
 
+    watcher = Watcher(core, brain, config)
+    brain.look = watcher.look
+    brain.screen_note = watcher.screen_note
+    core.panel_extras["vision"] = watcher.view
+
     async def soundboard_clip() -> None:
         """A bot played a clip in the call. It can add one to soundboard counters and nothing else."""
         done = []
@@ -155,7 +161,7 @@ def create_app(
     async def check_for_update() -> None:
         await asyncio.sleep(5)
         await updater.check(quiet=True)
-    app_state = {"brain": brain, "voice": voice, "discord": discord}
+    app_state = {"brain": brain, "voice": voice, "discord": discord, "watcher": watcher}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -165,6 +171,7 @@ def create_app(
         if updater is not None:
             tasks.append(asyncio.create_task(check_for_update()))
         if use_voice:
+            tasks.append(asyncio.create_task(watcher.run()))
             await discord.start()
         yield
         discord.stop()
@@ -346,6 +353,11 @@ def create_app(
             name, value = body.get("name"), body.get("value")
             if name == "approve_new_widgets":
                 config.set(name, bool(body.get("on")))
+            elif name == "vision" and value in MODES:
+                config.set(name, value)
+                watcher.problem = None
+            elif name == "vision_seconds" and value in INTERVALS:
+                config.set(name, value)
             elif name == "brain_model" and value in ("fast", "smart"):
                 config.set(name, value)
             elif name == "notes" and isinstance(value, str):
