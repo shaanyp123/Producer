@@ -75,12 +75,12 @@ Hold the talk key, say what you want, let go. Or type the same thing in the box.
 - "Make the win streak twice as big" · "as wide as my face cam" · "back to normal size"
 - "Put the win streak flush in the top left" · "right above my face cam" · "a little lower" · "put it back where it was"
 
-The Activity list shows what it heard and what it did. A yellow **● Working…** badge at the top of the control panel shows while a request is in progress, and anything that needs your approval appears in a yellow box at the very top. Requests are carried out one at a time in the order you said them, so you can keep talking while a slow one (designing a widget) finishes. **Undo** reverses the last thing.
+The Activity list shows what it heard and what it did. You can ask for several things in one go: after acting, Producer shows Claude what happened and Claude carries on until nothing is left, and the line ends with “(finished in 2 steps)” when it took more than one go. A yellow **● Working…** badge at the top of the control panel shows while a request is in progress, and anything that needs your approval appears in a yellow box at the very top. Requests are carried out one at a time in the order you said them, so you can keep talking while a slow one (designing a widget) finishes. **Undo** reverses the last thing.
 
 **Good to know**
 
 - Your voice is turned into text on your PC. Only the text is sent to Claude, along with the names of your widgets, scenes and sources. Audio is never saved or sent.
-- The microphone is only kept while the talk key is held. If holding a key doesn't suit you or your key misbehaves, switch to **Tap to start, tap again to finish** next to the talk key. The line under it shows how long it last listened and why it stopped. You can pause to think while holding it; one request can be up to 90 seconds.
+- The microphone is only kept while the talk key is held. If holding a key doesn't suit you or your key misbehaves, switch to **Tap to start, tap again to finish** next to the talk key. The line under it shows how long it last listened and why it stopped. Windows can sometimes stop telling a program about a key without warning, so Producer also checks the talk key directly many times a second: if a press or release was never reported, it still notices, and the line says so. You can pause to think while holding it; one request can be up to 90 seconds.
 - Trades are only what you tell it. It never connects to a brokerage. Percent is shown by default; say "show dollars on the trades" to add dollars.
 - Each counter has a **Set +1 key** button. That key adds one instantly and works with no internet.
 - If the internet or Claude is down, widgets stay up, the panel buttons work, and simple requests like "add one death" and "switch to BRB" are still understood.
@@ -157,7 +157,7 @@ You can set a **monthly limit** (it is off unless you set one). If the month's t
 
 Producer can see what OBS is sending out, which is the same picture your viewers get. It never looks at your other monitor, a window, or the control panel. Set it under **Voice settings and cost → Seeing the stream**:
 
-- **All the time**: it looks every few seconds (you choose how often). It keeps a one-line note of what is on screen and, rarely, moves a widget that is covering something important such as the minimap or your face cam, or one that is cut off. Each move appears in the Activity list and **Undo** reverses it. About 10 to 20 cents an hour, less when the picture isn't changing.
+- **All the time**: it looks every few seconds (you choose how often). It keeps a one-line note of what is on screen and, rarely, moves a widget that is covering something important such as the minimap or your face cam, or one that is cut off. Each move appears in the Activity list and **Undo** reverses it. About 10 to 20 cents an hour while the picture is moving. A picture that isn't changing (BRB, a paused game, a still desktop) is compared on your PC and not sent again until something changes, a widget or the scene changes, or five minutes pass, so it costs almost nothing. The panel shows how many looks were saved this way.
 - **Only when I ask for something**: one picture goes with each spoken or typed request, so "move it higher" or "it's covering the map" is judged by eye. A tiny fraction of a cent each.
 - **Off**: it never looks.
 
@@ -239,7 +239,7 @@ The first start after installing Node.js takes an extra minute while start.bat i
    - **If the server isn't yours:** only someone with the **Manage Server** permission can add a bot. Send that link to the server's owner or an admin, tell them what the bot does, and ask them to open it and click **Authorize**. The link is safe to share; the token is not.
    - Or make your own free server (the **+** at the bottom of Discord's server list), add the bot there, and have your friends join its voice channel.
 
-**If something isn't working**: double-click **discord-test.bat**. It joins the call for five minutes, shows who it hears, and saves a summary (no names in it) to `data\discord-test-result.txt`.
+**If something isn't working**: double-click **discord-test.bat**. It joins the call for five minutes, shows who it hears, and saves a summary (no names in it) to `data\discord-test-result.txt`. Its first check runs three sound decoders taking turns, which is the case an earlier version failed with three people in a call.
 
 ## Updating to a newer version
 

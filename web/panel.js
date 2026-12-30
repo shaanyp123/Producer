@@ -717,7 +717,10 @@
     const hold = voice.last_hold;
     $("last-hold").textContent = hold
       ? "Last time it listened for " + hold.seconds + " seconds and stopped because: " + hold.ended_by +
-        (hold.false_releases ? ". The key wrongly reported a release " + hold.false_releases + " time(s) and was ignored." : ".")
+        (hold.false_releases ? ". The key wrongly reported a release " + hold.false_releases + " time(s) and was ignored." : ".") +
+        (hold.missed_keys
+          ? " Since Producer started, Windows failed to report the talk key " + hold.missed_keys + " time(s); Producer noticed anyway."
+          : "")
       : "";
     $("set-talk-key").textContent = capturing === "talk" ? "Cancel" : "Change";
     const mic = $("microphone");

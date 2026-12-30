@@ -132,6 +132,16 @@ class Voice:
         # is still held. So a release only counts once the key has really been up this long.
         self.release_grace = 0.25
         self._release_watch = False
+        # Windows can silently stop telling a program about key presses if the program was slow
+        # to answer once, and gives no sign that it has. So the talk key's real state is also
+        # checked directly, many times a second: a press or release Windows never reported is
+        # still noticed, and the key listener is started afresh.
+        self.key_check = 0.03            # seconds between direct checks; 0 switches them off
+        self.missed_wait = 0.15          # how long a press may go unreported before it is taken as missed
+        self.missed_keys = 0             # presses and releases noticed only by checking directly
+        self._listeners: list[Any] = []
+        self._listeners_started = 0.0
+        self._key_events = 0
         # How the last request was recorded, shown in the panel to help spot a misbehaving key.
         self.last_hold: dict[str, Any] | None = None
         self._false_releases = 0
@@ -179,6 +189,8 @@ class Voice:
     async def start(self) -> None:
         self.loop = asyncio.get_running_loop()
         self._start_hotkeys()
+        if self.key_check and not self.hotkeys_problem:
+            threading.Thread(target=self._watch_talk_key, daemon=True).start()
         self._start_microphone()
         await self.on_change()
         # Loading the speech model can take a while (first run downloads it).
@@ -189,11 +201,63 @@ class Voice:
         try:
             from pynput import keyboard, mouse
 
-            keyboard.Listener(on_press=self._key_down, on_release=self._key_up, daemon=True).start()
-            mouse.Listener(on_click=self._mouse_click, daemon=True).start()
+            for old in self._listeners:
+                try:
+                    old.stop()
+                except Exception:
+                    pass
+            self._listeners = [
+                keyboard.Listener(on_press=self._key_down, on_release=self._key_up, daemon=True),
+                mouse.Listener(on_click=self._mouse_click, daemon=True),
+            ]
+            for listener in self._listeners:
+                listener.start()
+            self._listeners_started = time.monotonic()
             self.hotkeys_problem = None
         except Exception:
             self.hotkeys_problem = "Hotkeys aren't available on this computer."
+
+    def _watch_talk_key(self) -> None:
+        """Runs for as long as Producer does: checks the talk key's real state directly."""
+        was_down = False
+        changed_at = time.monotonic()
+        events_then = 0
+        settled = True
+        while self.key_check:
+            time.sleep(self.key_check)
+            key = self.config["talk_key"]
+            down = None if self.capture else physically_down(key)
+            if down is None:        # no talk key yet, one being chosen, or a key Windows can't be asked about
+                was_down, settled = False, True
+                continue
+            now = time.monotonic()
+            if down != was_down:
+                was_down, changed_at, events_then, settled = down, now, self._key_events, False
+                continue
+            if settled:
+                continue
+            waited = now - changed_at
+            if down and waited >= self.missed_wait:
+                settled = True
+                if key not in self._held and self._key_events == events_then:
+                    self._missed(key, pressed=True)      # held down, and nothing was ever reported
+            elif not down and waited >= max(self.missed_wait, self.release_grace):
+                settled = True
+                if key in self._held:
+                    self._missed(key, pressed=False)     # let go, and nothing was ever reported
+
+    def _missed(self, key: str, pressed: bool) -> None:
+        self.missed_keys += 1
+        if pressed:
+            self._down(key)
+        else:
+            self._held.discard(key)
+            if self.config["talk_mode"] != "tap":
+                self._stop_talking("key released (Windows didn't report it; noticed by checking the key)")
+        # Reports stopped arriving, so the listener is started afresh. Counter keys rely on it too.
+        if time.monotonic() - self._listeners_started > 10:
+            self._start_hotkeys()
+        self._notify()
 
     def _start_microphone(self) -> None:
         try:
@@ -360,6 +424,7 @@ class Voice:
                 "seconds": round(time.monotonic() - self._record_started, 1),
                 "ended_by": why,
                 "false_releases": self._false_releases,
+                "missed_keys": self.missed_keys,
             }
             self._false_releases = 0
             chunks, self._chunks = self._chunks, []
@@ -420,6 +485,8 @@ class Voice:
             (self._down if pressed else self._up)(f"mouse:{name}")
 
     def _down(self, key: str | None) -> None:
+        if key == self.config["talk_key"]:
+            self._key_events += 1
         if not key or key in self._held:  # ignore auto-repeat while held
             return
         self._held.add(key)
@@ -438,6 +505,8 @@ class Voice:
     def _up(self, key: str | None) -> None:
         if not key:
             return
+        if key == self.config["talk_key"]:
+            self._key_events += 1
         self._held.discard(key)
         if key != self.config["talk_key"] or self.config["talk_mode"] == "tap":
             return

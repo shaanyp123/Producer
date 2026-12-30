@@ -25,6 +25,8 @@ Limits to know about:
 
 "Tested" means it was run in this session. "Read" means the code was read and the fault is visible, but it was not reproduced.
 
+**Status, 30 December 2026:** faults 1, 2, 3, 4, 6, 7 and 8 are fixed, each with a test. Fault 3 is fixed in the code but still needs a real multi-part request on the owner's PC to confirm it was the cause. Faults 5 and 9 to 14 are open.
+
 | # | Fault | How we know | Size of fix |
 |---|---|---|---|
 | 1 | **Discord: the sound decoder breaks with three or more people.** The library Producer uses (`opusscript`) corrupts its own memory once three decoders exist. This is very likely the unexplained "a fifth of packets would not decode in a three-person call". | Tested. One or two decoders: 0 failures. Three: 250 decoded, 1,250 failed. Two replacement decoders: 0 failures with three and with eight. | Small. Swap one dependency. |

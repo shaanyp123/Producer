@@ -178,3 +178,103 @@ def test_tap_to_talk_and_the_record_of_the_last_hold(tmp_path):
         assert v.view()["last_hold"]["false_releases"] == 0
 
     asyncio.run(go())
+
+
+def watched(tmp_path, monkeypatch, held):
+    """A rig whose talk key is also checked directly, as it is on Windows, with short waits."""
+    import threading
+
+    import producer.voice as voice_module
+    monkeypatch.setattr(voice_module, "physically_down", lambda k: held["down"] if k == "f9" else None)
+    rig = Rig(tmp_path)
+    v = rig.voice
+    v.loop = asyncio.get_running_loop()
+    rig.config.set("talk_key", "f9")
+    v.release_grace, v.key_check, v.missed_wait = 0.1, 0.01, 0.05
+    rig.restarts = 0
+
+    def restart():
+        rig.restarts += 1
+        v._listeners_started = voice_module.time.monotonic()
+
+    v._start_hotkeys = restart
+    threading.Thread(target=v._watch_talk_key, daemon=True).start()
+    return rig, v
+
+
+def test_a_release_windows_never_reported_still_ends_the_request(tmp_path, monkeypatch):
+    """The fault: if Windows stopped reporting keys mid-hold, Producer recorded until its 90 second limit."""
+    held = {"down": False}
+
+    async def go():
+        rig, v = watched(tmp_path, monkeypatch, held)
+        held["down"] = True
+        v._key_down(key(name="f9")); rig.speak(1)        # the press is reported as usual
+        await asyncio.sleep(0.2)
+        assert v.state == "listening" and v.missed_keys == 0
+        held["down"] = False                              # let go, but no release is ever reported
+        await asyncio.sleep(0.4)
+        assert v.state == "idle" and rig.heard == ["1.0s of audio"]
+        assert v.missed_keys == 1 and "Windows didn't report it" in v.last_hold["ended_by"]
+        assert rig.restarts == 1                          # and the key listener was started afresh
+        v.key_check = 0
+
+    asyncio.run(go())
+
+
+def test_a_press_windows_never_reported_still_starts_listening(tmp_path, monkeypatch):
+    held = {"down": False}
+
+    async def go():
+        rig, v = watched(tmp_path, monkeypatch, held)
+        await asyncio.sleep(0.05)
+        held["down"] = True                               # held down, and nothing is reported at all
+        await asyncio.sleep(0.2)
+        assert v.state == "listening" and v.missed_keys == 1
+        rig.speak(1)
+        held["down"] = False
+        await asyncio.sleep(0.4)
+        assert v.state == "idle" and rig.heard == ["1.0s of audio"] and v.missed_keys == 2
+        v.key_check = 0
+
+    asyncio.run(go())
+
+
+def test_checking_the_key_directly_changes_nothing_when_windows_reports_it_properly(tmp_path, monkeypatch):
+    held = {"down": False}
+
+    async def go():
+        rig, v = watched(tmp_path, monkeypatch, held)
+        for _ in range(3):
+            held["down"] = True; v._key_down(key(name="f9"))
+            rig.speak(1); await asyncio.sleep(0.15)
+            held["down"] = False; v._key_up(key(name="f9"))
+            await asyncio.sleep(0.35)
+        assert rig.heard == ["1.0s of audio"] * 3         # three requests, none doubled or cut short
+        assert v.missed_keys == 0 and rig.restarts == 0
+        held["down"] = True                               # while a new key is being chosen, nothing is checked
+        v.capture = {"what": "talk", "action": None}
+        await asyncio.sleep(0.2)
+        assert v.state == "idle" and v.missed_keys == 0
+        v.capture = None; held["down"] = False; v.key_check = 0
+
+    asyncio.run(go())
+
+
+def test_tap_to_talk_also_survives_unreported_keys(tmp_path, monkeypatch):
+    held = {"down": False}
+
+    async def go():
+        rig, v = watched(tmp_path, monkeypatch, held)
+        rig.config.set("talk_mode", "tap")
+        await asyncio.sleep(0.05)
+        held["down"] = True; await asyncio.sleep(0.15)    # first tap, never reported
+        held["down"] = False; await asyncio.sleep(0.25)
+        assert v.state == "listening"                     # started, and letting go did not stop it
+        rig.speak(1)
+        held["down"] = True; await asyncio.sleep(0.15)    # second tap, never reported
+        held["down"] = False; await asyncio.sleep(0.3)
+        assert v.state == "idle" and rig.heard == ["1.0s of audio"]
+        v.key_check = 0
+
+    asyncio.run(go())
