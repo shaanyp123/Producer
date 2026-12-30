@@ -72,7 +72,7 @@ Hold the talk key, say what you want, let go. Or type the same thing in the box.
 - "Start a poll: next game, Dota or chess?" then "two votes for Dota"
 - "Sub goal of 100, we're at 64" · "put up a note saying back at 9"
 - "Hide the trades" · "move the timer to the bottom right" · "undo"
-- "Move the win streak up a bit" · "nudge the timer left" · "put it back where it was"
+- "Put the win streak flush in the top left" · "right above my face cam" · "a little lower" · "put it back where it was"
 
 The Activity list shows what it heard and what it did. **Undo** reverses the last thing.
 
@@ -108,7 +108,9 @@ Producer can see what OBS is sending out, which is the same picture your viewers
 - **Only when I ask for something**: one picture goes with each spoken or typed request, so "move it higher" or "it's covering the map" is judged by eye. A tiny fraction of a cent each.
 - **Off**: it never looks.
 
-With seeing on, a newly designed or restyled widget is also checked on the stream once and corrected if it missed what you asked for (about 5 cents for the check, more if it redoes the widget).
+With seeing on, a newly designed or restyled widget is also checked on the stream once and corrected if it missed what you asked for (about 5 cents for the check, more if it redoes the widget). If approval is switched on, the check happens after you approve, and any correction waits for your approval too.
+
+Producer also measures exactly where each widget sits on the picture, so "flush against the left" lands on the edge in one go. Once you place a widget yourself, the watcher leaves it alone for 30 minutes.
 
 Good to know:
 

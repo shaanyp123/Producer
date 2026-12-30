@@ -65,10 +65,16 @@ saved_custom_widgets for one that fits and show it with custom_widget_show. Othe
 custom_widget_create and a full description. Change what a custom widget shows with custom_widget_update, \
 following its data_notes. Change how one looks or behaves ("make the flame blue", "bigger numbers", "add a \
 crown at ten") with custom_widget_restyle, never by making a second widget.
-- Widgets sit in one of six spots (position). For anything finer ("higher", "a bit left", "closer to the \
-corner", "there's still room above it") nudge it with shift_right / shift_down; a widget already in the right \
-spot can still be nudged, and a custom widget may have empty space around it that you cannot see. You cannot \
-see the screen, so never answer that it is already as far as it goes: nudge it and let the streamer judge.
+- Placing widgets. Each widget's on_screen entry is a measurement of where its visible panel is right now on \
+the 1920x1080 picture (left, top, width, height in pixels). When the streamer names where it should go \
+("flush in the top left", "against the left side", "right above my face cam", "in the gap under the score"), \
+work out the exact destination and use place_left / place_top, in one step: flush left is place_left 0, flush \
+top is place_top 0, flush right is 1920 minus its width, flush bottom is 1080 minus its height. To put it \
+next to something you can see in the picture, read that thing's position off the picture (the picture is \
+scaled down: multiply what you measure so the full width is 1920) and place the widget beside it without \
+overlapping. Use shift_right / shift_down only for small relative changes ("a little lower", "a bit more"). \
+Use position only for a plain "move it to the bottom right". Do not combine position with place_ in one call. \
+If a widget has no on_screen entry yet, nudge instead.
 - Trades are only what the streamer tells you. A percent or dollar result is worked out for you from entry \
 and exit prices; never estimate one. Options prices are per share (the premium).
 - Starting or stopping the stream is never done by you: obs_request_stream only asks the streamer to \
@@ -146,6 +152,8 @@ TOOLS = [
           {"widget": _S, "new_title": _S, "position": _POSITION, "visible": _B, "text": _S,
            "shift_right": {**_I, "description": "Nudge it this many pixels right from where it is now (negative = left). The picture is 1920 wide. 'A bit' is about 30, 'a lot' about 150."},
            "shift_down": {**_I, "description": "Nudge it this many pixels down from where it is now (negative = up). The picture is 1080 tall."},
+           "place_left": {**_I, "description": "Put the widget's left edge exactly this many pixels from the left of the 1920x1080 picture. 0 is flush against the left edge; 1920 minus its width is flush against the right."},
+           "place_top": {**_I, "description": "Put the widget's top edge exactly this many pixels from the top. 0 is flush against the top; 1080 minus its height is flush against the bottom."},
            "reset_shift": {**_B, "description": "Put it back exactly on its usual spot."}}, ["widget"]),
     _tool("widget_remove", "Take a widget off the overlay for good.", {"widget": _S}, ["widget"]),
     _tool("discord_widget", "Put a Discord voice call widget on the overlay: who_is_talking (names light up as people talk), talk_time (how long each person has talked) or soundboard_counter (counts clips the soundboard bot plays). These fill themselves in from the call.",
@@ -209,7 +217,8 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "trades.settings", "show_dollars": g("show")}
     if name == "widget_change":
         return {"type": "widget.update", "id": g("widget"), "title": g("new_title"), "slot": g("position"), "visible": g("visible"), "text": g("text"),
-                "shift_x": g("shift_right"), "shift_y": g("shift_down"), "reset_shift": g("reset_shift")}
+                "shift_x": g("shift_right"), "shift_y": g("shift_down"), "reset_shift": g("reset_shift"),
+                "place_left": g("place_left"), "place_top": g("place_top")}
     if name == "widget_remove":
         return {"type": "widget.remove", "id": g("widget")}
     if name == "discord_widget":
@@ -246,8 +255,8 @@ def _summary(widget: dict[str, Any]) -> dict[str, Any]:
     if not widget.get("visible", True):
         out["hidden"] = True
     out["position"] = widget.get("slot")
-    if widget.get("dx") or widget.get("dy"):
-        out["shifted"] = {"right": widget.get("dx", 0), "down": widget.get("dy", 0)}
+    if widget.get("on_screen"):
+        out["on_screen"] = widget["on_screen"]
     kind = widget["kind"]
     if kind == "counter":
         out["parts"] = {item["label"] or "value": item["value"] for item in widget["items"]}
@@ -380,7 +389,10 @@ class Brain:
         obs = self.core.obs
         store = self.core.store
         state: dict[str, Any] = {
-            "widgets": [_summary(store._with_design(w)) for w in store.widgets.values()],
+            "widgets": [
+                _summary({**store._with_design(w), "on_screen": store.on_screen(w["id"]) if w.get("visible", True) else None})
+                for w in store.widgets.values()
+            ],
             "saved_custom_widgets": [
                 {"name": d["name"], "what": d["description"][:120],
                  **({"waiting_for_streamer_approval": True} if d["pending"] else {})}
@@ -509,7 +521,20 @@ class Brain:
         did = store.replace_design(old["id"], design)
         return did + await self._check_on_stream(old["id"], change)
 
-    async def _check_on_stream(self, design_id: str, asked: str) -> str:
+    async def check_approved(self, design_id: str) -> None:
+        """After the streamer approves a design in the panel: check it on stream, and offer a fix if it missed."""
+        design = self.core.store.library.items.get(design_id)
+        if design is None or self.client is None:
+            return
+        try:
+            note = await self._check_on_stream(design_id, design.get("description", ""), offer=True)
+        except Exception:
+            return
+        if note:
+            self.core.store.add_log(f"“{design['name']}”{note}", source="system")
+        await self.core.notify()
+
+    async def _check_on_stream(self, design_id: str, asked: str, offer: bool = False) -> str:
         """Let the designer see how the widget came out on the stream, and fix it once if it missed."""
         self.designing = self.core.store.library.items[design_id]["name"]
         await self.core.notify()
@@ -528,6 +553,12 @@ class Brain:
             self._count(response)
             if better is None:
                 return " (checked on stream: looks right)"
+            if offer:
+                # Approval is on, so the fix waits for a click like any other new look.
+                self.core.store.library.save(
+                    {**better, "name": f"{design['name']} new look"[:40], "pending": True, "replaces": design_id}
+                )
+                return " didn't come out quite as asked. A corrected version is waiting for your approval"
             self.core.store.replace_design(design_id, better)
             self.core.store.drop_last_undo()  # so one Undo still takes back the whole request
             return " (checked on stream and corrected)"

@@ -404,6 +404,5 @@ def test_nudging_a_widget_and_the_streamers_words_reach_the_designer(tmp_path):
     assert (w["dx"], w["dy"]) == (-10, -60) and core.store.overlay_view()["widgets"][0]["dy"] == -60
     run(b.handle("way higher", "voice"))
     assert w["dy"] == -1060                                        # can't be pushed off to nowhere
-    assert '"shifted"' in b.client.calls[2]["messages"][0]["content"]
     run(b.handle("put it back", "voice"))
     assert (core.store.find("win streak")["dx"], core.store.find("win streak")["dy"]) == (0, 0)

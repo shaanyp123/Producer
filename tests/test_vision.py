@@ -106,3 +106,28 @@ def test_designer_checks_its_work_on_stream_and_corrects_it_once(tmp_path):
     assert len(b.client.design_calls) == 4               # one check each, never a second round
     run(b.handle("undo", "voice"))
     assert core.store.find("win streak") and len(core.store.widgets) == 1   # one undo takes back the whole request
+
+
+def test_watcher_leaves_alone_what_the_streamer_placed():
+    w, brain, core, obs = rig(report(moves=[{"widget": "deaths", "position": "top-right", "why": "covering the face cam"}]))
+    core.store.apply({"type": "widget.create", "kind": "counter", "title": "Deaths"})
+    core.store.apply({"type": "widget.update", "id": "deaths", "shift_x": -30})       # the streamer put it there
+    run(w.tick())
+    assert "deaths" not in brain.client.calls[0]["messages"][0]["content"][1]["text"]  # not even offered
+    assert core.store.find("deaths")["slot"] == "top-left" and core.store.find("deaths")["dx"] == -30
+
+
+def test_after_approval_a_missed_design_gets_a_corrected_version_to_approve(tmp_path):
+    b, core = design_rig([], [review(False, "<b>fixed</b><script>function render(d){}</script>")], tmp_path)
+    core.store.library.save({"name": "Win Streak", "description": "flame. Later change: centre the zero", "html": "<b>v1</b><script>function render(d){}</script>", "default_data": {"streak": 0}, "data_notes": "n"})
+    core.store.apply({"type": "custom.show", "template": "win-streak"})
+
+    async def look(width=960):
+        return "A" * 300
+
+    b.look, b.settle_seconds = look, 0
+    run(b.check_approved("win-streak"))
+    assert "v1" in core.store.overlay_view()["widgets"][0]["html"]            # nothing changes on stream without a click
+    waiting = [d for d in core.store.library.view() if d["pending"]]
+    assert len(waiting) == 1 and "corrected version is waiting" in core.store.log[0]["did"]
+    assert "centre the zero" in b.client.design_calls[0]["messages"][0]["content"][1]["text"]

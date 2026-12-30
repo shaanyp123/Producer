@@ -38,7 +38,9 @@
     const root = document.getElementById("root");
     function report() {
       const box = root.getBoundingClientRect();
-      parent.postMessage({ type: "size", width: Math.ceil(box.width), height: Math.ceil(box.height) }, "*");
+      const panel = (root.querySelector(".box") || root.firstElementChild || root).getBoundingClientRect();
+      parent.postMessage({ type: "size", width: Math.ceil(box.width), height: Math.ceil(box.height),
+        panel: [Math.round(panel.left), Math.round(panel.top), Math.round(panel.width), Math.round(panel.height)] }, "*");
     }
     new ResizeObserver(report).observe(root);
     parent.postMessage({ type: "ready" }, "*");`;

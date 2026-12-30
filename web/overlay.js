@@ -273,6 +273,9 @@
       const height = Math.max(30, Math.min(560, Number(event.data.height) || 0));
       entry.frame.style.width = width + "px";
       entry.frame.style.height = height + "px";
+      const p = event.data.panel;
+      entry.panel = Array.isArray(p) && p.length === 4 && p.every((n) => Number.isFinite(n)) ? p : null;
+      queueRects();
     }
   });
 
@@ -331,9 +334,42 @@
   }
 
   let build = null; // which version of this page's files is loaded
+  let socket = null;
+  let lastRects = "";
+  let rectTimer = null;
+
+  // Tells Producer where each widget's visible panel really is on the picture,
+  // so "flush to the corner" can be exact. Only numbers are sent, and Producer
+  // reads them as measurements: nothing sent from this page can be a request.
+  function sendRects() {
+    rectTimer = null;
+    const scale = 1920 / Math.max(1, innerWidth);
+    const rects = {};
+    for (const [id, node] of shown) {
+      let r = node.getBoundingClientRect();
+      const frame = node.querySelector("iframe");
+      const entry = frame && frames.get(frame.contentWindow);
+      if (entry && entry.panel) {
+        const f = frame.getBoundingClientRect();
+        r = { left: f.left + entry.panel[0], top: f.top + entry.panel[1], width: entry.panel[2], height: entry.panel[3] };
+      }
+      rects[id] = [r.left, r.top, r.width, r.height].map((n) => Math.round(n * scale));
+    }
+    const text = JSON.stringify(rects);
+    if (text === lastRects || !socket || socket.readyState !== 1) return;
+    lastRects = text;
+    socket.send(JSON.stringify({ type: "rects", rects }));
+  }
+
+  function queueRects() {
+    if (!rectTimer) rectTimer = setTimeout(sendRects, 450); // after entry animations settle
+  }
+  setInterval(queueRects, 3000);
 
   function connect() {
     const ws = new WebSocket("ws://" + location.host + "/ws/overlay");
+    socket = ws;
+    lastRects = "";
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.type === "state") {
@@ -341,6 +377,7 @@
         if (build && message.build && message.build !== build) return location.reload();
         build = message.build || build;
         render(message.widgets);
+        queueRects();
       }
       else if (message.type === "voices") renderVoices(message.people);
     };

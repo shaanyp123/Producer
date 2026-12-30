@@ -130,3 +130,22 @@ def test_editing_widgets_by_hand():
     assert t["trades"][0]["pct"] is None and t["trades"][0]["quantity"] == 3 and t["wins"] == 0
     s.apply({"type": "trade.edit", "trade": t["trades"][0]["id"], "exit": 3})
     assert t["trades"][0]["pct"] == 50.0 and t["trades"][0]["pnl"] == 300.0
+
+
+def test_exact_placement_uses_the_overlays_measurements():
+    import json
+    s = Store()
+    s.apply({"type": "widget.create", "kind": "counter", "title": "Deaths"})
+    with pytest.raises(ActionError):
+        s.apply({"type": "widget.update", "id": "deaths", "place_left": 0})          # not measured yet
+    for junk in ("nope", '{"type":"rects","rects":{"deaths":["a",1,2,3]}}', '{"type":"rects","rects":{"ghost":[1,2,3,4]}}',
+                 '{"type":"widget.remove","id":"deaths"}', '{"type":"rects","rects":{"deaths":[1,2,3,99999]}}'):
+        s.measure(junk)
+    assert s.find("deaths") and s.on_screen("deaths") is None                        # a page can only report numbers
+    s.measure(json.dumps({"type": "rects", "rects": {"deaths": [32, 126, 240, 110]}}))
+    assert s.on_screen("deaths") == {"left": 32, "top": 126, "width": 240, "height": 110}
+    did = s.apply({"type": "widget.update", "id": "deaths", "place_left": 0, "place_top": 0})
+    w = s.find("deaths")
+    assert (w["dx"], w["dy"]) == (-32, -126) and "0 from the left, 0 from the top" in did
+    s.apply({"type": "widget.update", "id": "deaths", "place_left": 1920 - 240})       # flush right, straight after
+    assert w["dx"] == 1680 - 32 and s.on_screen("deaths")["left"] == 1680 and w["placed_at"] > 0

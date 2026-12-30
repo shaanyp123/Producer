@@ -119,6 +119,7 @@ class Store:
         self._undo: list[dict[str, Any]] = []
         self.log: deque[dict[str, Any]] = deque(maxlen=MAX_LOG)
         self._deleted_design: dict[str, Any] | None = None
+        self.rects: dict[str, list[int]] = {}  # widget id -> [left, top, width, height] on the 1920x1080 picture
         self._load()
 
     # ---- saving and loading -------------------------------------------------
@@ -173,6 +174,31 @@ class Store:
             "undo": self._undo[-1]["label"] if self._undo else None,
             "slots": list(SLOTS),
         }
+
+    # ---- where widgets are on screen ------------------------------------------
+
+    def measure(self, text: str) -> None:
+        """Take the overlay's report of where each widget is. Numbers only; anything else is dropped."""
+        if len(text) > 20_000:
+            return
+        try:
+            message = json.loads(text)
+        except ValueError:
+            return
+        rects = message.get("rects") if isinstance(message, dict) and message.get("type") == "rects" else None
+        if not isinstance(rects, dict):
+            return
+        fresh = {}
+        for widget_id, rect in list(rects.items())[:60]:
+            if widget_id in self.widgets and isinstance(rect, list) and len(rect) == 4 and all(
+                isinstance(n, (int, float)) and not isinstance(n, bool) and -5000 <= n <= 5000 for n in rect
+            ):
+                fresh[widget_id] = [int(n) for n in rect]
+        self.rects = fresh
+
+    def on_screen(self, widget_id: str) -> dict[str, int] | None:
+        rect = self.rects.get(widget_id)
+        return dict(zip(("left", "top", "width", "height"), rect)) if rect else None
 
     # ---- activity log -------------------------------------------------------
 
@@ -379,13 +405,31 @@ class Store:
             widget["visible"] = bool(action["visible"])
             done.append("shown" if widget["visible"] else "hidden")
         if action.get("reset_shift"):
+            self._moved(widget, -widget.get("dx", 0), -widget.get("dy", 0))
             widget["dx"] = widget["dy"] = 0
             done.append("put back in its usual spot")
+        if action.get("place_left") is not None or action.get("place_top") is not None:
+            # Put the visible panel's top-left corner at an exact spot on the picture.
+            rect = self.rects.get(widget["id"])
+            if rect is None or action.get("slot") is not None:
+                raise ActionError("I can't measure where that widget is right now. Nudge it instead.")
+            move_x = _to_int(action["place_left"], "Left") - rect[0] if action.get("place_left") is not None else 0
+            move_y = _to_int(action["place_top"], "Top") - rect[1] if action.get("place_top") is not None else 0
+            action = {**action, "shift_x": move_x, "shift_y": move_y}
         if action.get("shift_x") is not None or action.get("shift_y") is not None:
             # A nudge, in pixels on the 1920x1080 picture, added to wherever it is now.
-            widget["dx"] = self._shift(widget.get("dx", 0) + _to_int(action.get("shift_x") or 0, "Shift"), 1900)
-            widget["dy"] = self._shift(widget.get("dy", 0) + _to_int(action.get("shift_y") or 0, "Shift"), 1060)
-            done.append(f"nudged (now {widget['dx']:+d} across, {widget['dy']:+d} down)")
+            before_x, before_y = widget.get("dx", 0), widget.get("dy", 0)
+            widget["dx"] = self._shift(before_x + _to_int(action.get("shift_x") or 0, "Shift"), 1900)
+            widget["dy"] = self._shift(before_y + _to_int(action.get("shift_y") or 0, "Shift"), 1060)
+            self._moved(widget, widget["dx"] - before_x, widget["dy"] - before_y)
+            rect = self.rects.get(widget["id"])
+            where = f"its corner is now {rect[0]} from the left, {rect[1]} from the top" if rect else f"now {widget['dx']:+d} across, {widget['dy']:+d} down"
+            done.append(f"moved ({where})")
+        if (action.get("slot") is not None or action.get("shift_x") is not None or action.get("shift_y") is not None
+                or action.get("reset_shift")) and action.get("by") != "watcher":
+            widget["placed_at"] = time.time()  # the streamer chose this spot: the watcher leaves it alone
+        if action.get("slot") is not None:
+            self.rects.pop(widget["id"], None)  # it jumped somewhere else; wait for a fresh measurement
         if action.get("text") is not None and widget["kind"] == "note":
             text = _clean_text(action["text"], MAX_NOTE)
             if not text:
@@ -400,14 +444,24 @@ class Store:
     def _shift(value: int, limit: int) -> int:
         return max(-limit, min(limit, value))
 
+    def _moved(self, widget: dict[str, Any], by_x: int, by_y: int) -> None:
+        """Keep the known on-screen spot in step until the overlay measures it again."""
+        rect = self.rects.get(widget["id"])
+        if rect:
+            self.rects[widget["id"]] = [rect[0] + by_x, rect[1] + by_y, rect[2], rect[3]]
+
     def _edit(self, action: dict[str, Any]) -> str:
         """Change a widget's details directly (the control panel's Edit form)."""
         widget = self._widget(action)
         kind = widget["kind"]
+        old_x, old_y = widget.get("dx", 0), widget.get("dy", 0)
         if action.get("dx") is not None:
             widget["dx"] = self._shift(_to_int(action["dx"], "Shift"), 1900)
         if action.get("dy") is not None:
             widget["dy"] = self._shift(_to_int(action["dy"], "Shift"), 1060)
+        if (widget.get("dx", 0), widget.get("dy", 0)) != (old_x, old_y):
+            self._moved(widget, widget.get("dx", 0) - old_x, widget.get("dy", 0) - old_y)
+            widget["placed_at"] = time.time()
         if action.get("title") is not None:
             title = _clean_text(action["title"])
             if not title:

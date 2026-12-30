@@ -403,10 +403,12 @@ def create_app(
                 did = store.replace_design(design["replaces"], design)
                 store.add_log(did, source="panel")
                 await hub.broadcast()
+                asyncio.create_task(brain.check_approved(design["replaces"]))
                 return {"did": did}
             if body.get("accept"):
                 store.library.save({k: v for k, v in design.items() if k != "pending"})
                 did = await core.run({"type": "custom.show", "template": design["id"], "fresh": True}, source="panel")
+                asyncio.create_task(brain.check_approved(design["id"]))
                 return {"did": did}
             store.library.delete(design["id"])
             store.add_log(f"Discarded the new widget “{design['name']}”", source="panel")
@@ -444,9 +446,12 @@ def create_app(
             if voices["people"]:
                 await ws.send_json(voices)
             while True:
-                # Pages only listen. Anything they send is ignored, so the
-                # overlay can never be used to give commands.
-                await ws.receive_text()
+                # Pages only listen, with one exception: the overlay may report where
+                # widgets are on screen. That is read as numbers and nothing else, so
+                # no page can ever be used to give commands.
+                text = await ws.receive_text()
+                if group is hub.overlays:
+                    store.measure(text)
         except WebSocketDisconnect:
             pass
         finally:
