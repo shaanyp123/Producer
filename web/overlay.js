@@ -329,11 +329,18 @@
     }
   }
 
+  let build = null; // which version of this page's files is loaded
+
   function connect() {
     const ws = new WebSocket("ws://" + location.host + "/ws/overlay");
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
-      if (message.type === "state") render(message.widgets);
+      if (message.type === "state") {
+        // After an update the page files change: reload once to pick them up.
+        if (build && message.build && message.build !== build) return location.reload();
+        build = message.build || build;
+        render(message.widgets);
+      }
       else if (message.type === "voices") renderVoices(message.people);
     };
     // If Producer restarts, keep what is on screen and quietly reconnect.

@@ -7,6 +7,7 @@ refuses requests that come from other websites open in a browser.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 import re
 from contextlib import asynccontextmanager
@@ -32,6 +33,15 @@ NOT_SPEECH = {"", "you", "thank you", "thanks", "thanks for watching", "bye", "o
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
+def page_build() -> str:
+    """Changes whenever the overlay or panel files change (that is, after an update)."""
+    digest = hashlib.sha256()
+    for path in sorted(WEB_DIR.glob("*")):
+        if path.is_file():
+            digest.update(path.name.encode() + path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
 class Hub:
     """Keeps track of open overlay and panel pages and pushes updates to them."""
 
@@ -39,6 +49,7 @@ class Hub:
         self.core = core
         self.voice: Voice | None = None
         self.discord: DiscordBot | None = None
+        self.build = page_build()
         self.overlays: set[WebSocket] = set()
         self.panels: set[WebSocket] = set()
 
@@ -62,7 +73,7 @@ class Hub:
             self.voice.background_on = bool(
                 self.voice.config["always_listen"] and self.core.store.watched()
             )
-        await self._send_all(self.overlays, self.core.store.overlay_view())
+        await self._send_all(self.overlays, {**self.core.store.overlay_view(), "build": self.build})
         await self._send_all(self.panels, self.core.panel_view())
 
 
@@ -80,6 +91,7 @@ def create_app(
     core.obs.on_change = hub.broadcast
     brain = Brain(core)
     core.panel_extras["brain"] = brain.view
+    core.panel_extras["build"] = lambda: hub.build
 
     async def heard(text: str) -> None:
         """Something was said while the talk key was held."""
@@ -399,7 +411,7 @@ def create_app(
 
     @app.websocket("/ws/overlay")
     async def ws_overlay(ws: WebSocket):
-        await serve_socket(ws, hub.overlays, store.overlay_view)
+        await serve_socket(ws, hub.overlays, lambda: {**store.overlay_view(), "build": hub.build})
 
     @app.websocket("/ws/panel")
     async def ws_panel(ws: WebSocket):

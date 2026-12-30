@@ -161,6 +161,7 @@ At the bottom of the control panel, under **Settings and updates**:
 
 Producer downloads the new version, swaps it in, and starts itself again in the same black window. It takes a few seconds. The control panel reconnects by itself, and whatever is on the overlay stays on screen.
 
+- The overlay in OBS and the control panel reload themselves after an update, so new features show up without touching OBS.
 - Your keys (`.env`), your widgets and settings (`data`) are never touched.
 - There is nothing to unblock. Windows only blocks files a web browser downloaded, and this download is done by Producer itself.
 - It won't update while you are live, because it restarts Producer. Update before or after the stream.

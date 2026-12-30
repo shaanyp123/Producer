@@ -31,7 +31,7 @@ def test_overlay_never_gets_the_log(tmp_path):
     c = client(tmp_path)
     c.post("/api/action", json={"type": "widget.create", "kind": "counter", "title": "Deaths"})
     with c.websocket_connect("/ws/overlay", headers={"Host": f"127.0.0.1:{PORT}"}) as overlay:
-        assert set(overlay.receive_json()) == {"type", "widgets"}
+        assert set(overlay.receive_json()) == {"type", "widgets", "build"}
 
 
 def test_other_websites_cannot_send_commands(tmp_path):

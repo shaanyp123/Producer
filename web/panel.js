@@ -546,6 +546,8 @@
     $("status").className = "status " + (connected ? "on" : "off");
   }
 
+  let build = null; // which version of this page's files is loaded
+
   function connect() {
     const ws = new WebSocket("ws://" + location.host + "/ws/panel");
     ws.onopen = () => {
@@ -554,7 +556,12 @@
     };
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
-      if (message.type === "state") render(message);
+      if (message.type === "state") {
+        // After an update the page files change: reload once to pick them up.
+        if (build && message.build && message.build !== build) return location.reload();
+        build = message.build || build;
+        render(message);
+      }
       else if (message.type === "voices") renderVoices(message.people);
     };
     ws.onclose = () => {

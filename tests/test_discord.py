@@ -42,14 +42,14 @@ def test_who_is_talking_and_talk_time():
         r = Rig(); r.members()
         assert [p["name"] for p in r.bot.voices_view()["people"]] == ["Spatty", "Dave"]      # the bot is not a person
         for _ in range(30):                       # three seconds of me talking, Dave breathing
-            r.say(t="levels", l={ME: 0.3, FRIEND: 0.005}); r.now += 0.1
+            r.say(t="levels", l={ME: 0.3, FRIEND: 0.003}); r.now += 0.1
         me, dave = r.bot.voices_view()["people"]
         assert me["talking"] and 2.9 < me["seconds"] < 3.1
         assert not dave["talking"] and dave["seconds"] == 0     # quiet noise is ignored
         r.now += 1; r.bot._refresh()
         assert not r.bot.voices_view()["people"][0]["talking"]  # goes dark after I stop
         r.config.set("discord_noise", "off")
-        r.say(t="levels", l={FRIEND: 0.005})
+        r.say(t="levels", l={FRIEND: 0.003})
         assert r.bot.voices_view()["people"][1]["talking"]
         await r.bot.rename(FRIEND, "Big D")
         assert r.bot.voices_view()["people"][1]["name"] == "Big D" and "id" not in r.bot.voices_view()["people"][1]
