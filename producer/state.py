@@ -26,7 +26,7 @@ SLOTS = (
     "bottom-center",
     "bottom-right",
 )
-KINDS = ("counter", "timer", "poll", "goal", "note", "trades", "custom")
+KINDS = ("counter", "timer", "poll", "goal", "note", "trades", "custom", "talking", "talktime")
 DEFAULT_SLOT = {
     "counter": "top-left",
     "timer": "top-center",
@@ -35,6 +35,8 @@ DEFAULT_SLOT = {
     "note": "bottom-right",
     "trades": "top-right",
     "custom": "top-left",
+    "talking": "bottom-left",    # who is talking in the Discord call
+    "talktime": "bottom-right",  # how long each person has talked
 }
 MAX_UNDO = 50
 MAX_LOG = 100
@@ -313,6 +315,13 @@ class Store:
         # If set, background listening adds one whenever the streamer says
         # something matching this description.
         widget["watch"] = _clean_text(action.get("watch"), MAX_WATCH) or None
+        # "soundboard": the Discord helper adds one each time a bot plays a clip in the call.
+        widget["feed"] = "soundboard" if action.get("feed") == "soundboard" else None
+
+    def _fill_talking(self, widget: dict[str, Any], action: dict[str, Any]) -> None:
+        pass  # the names and lights come live from the Discord call, not from saved state
+
+    _fill_talktime = _fill_talking
 
     def _fill_timer(self, widget: dict[str, Any], action: dict[str, Any]) -> None:
         mode = action.get("mode", "down")
@@ -432,6 +441,10 @@ class Store:
         return {
             w["id"]: w for w in self.widgets.values() if w["kind"] == "counter" and w.get("watch")
         }
+
+    def fed_by(self, feed: str) -> list[str]:
+        """Counters that a data feed (the soundboard bot) is allowed to add to."""
+        return [w["id"] for w in self.widgets.values() if w["kind"] == "counter" and w.get("feed") == feed]
 
     # ---- timer --------------------------------------------------------------
 

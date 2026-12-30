@@ -12,6 +12,9 @@ DEFAULTS: dict[str, Any] = {
     "counter_keys": {},      # key name -> {"id": widget id, "item": part number, "delta": +1 or -1}
     "always_listen": True,   # background listening for trackers (only runs while a tracker exists)
     "microphone": None,      # device name; None means "find the Yeti, else Windows default"
+    "discord_on": False,     # the Discord call helper (who's talking, talk time, soundboard counter)
+    "discord_noise": "low",  # how much quiet noise to ignore: off | low | medium | high
+    "discord_names": {},     # Discord user id -> the name to show on stream instead
     "approve_new_widgets": False,  # newly designed widgets wait for a click in the panel before going live
 }
 

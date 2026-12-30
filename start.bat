@@ -41,6 +41,19 @@ echo Everything else works. Run start.bat again later to retry.
 echo.
 
 :run
+rem The Discord helper's parts. Only if Node.js is installed, and only when the list has changed.
+rem If this fails, everything except the Discord features still works.
+where node >nul 2>nul
+if errorlevel 1 goto :launch
+fc /b "discord\package-lock.json" "discord\node_modules\installed.lock" >nul 2>nul
+if not errorlevel 1 goto :launch
+echo Installing the Discord helper's parts. This takes a minute...
+pushd discord
+call npm ci --no-audit --no-fund >nul 2>nul
+if not errorlevel 1 copy /y package-lock.json "node_modules\installed.lock" >nul
+popd
+
+:launch
 if not exist ".env" copy ".env.example" ".env" >nul
 rem Everything in the brackets below is read in one go before Producer starts,
 rem so an update can safely replace this file while it is running.

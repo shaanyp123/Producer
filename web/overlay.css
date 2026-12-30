@@ -137,3 +137,16 @@ html, body {
 /* Custom widgets live in a locked frame and draw their own panel. */
 .widget-bare { background: none; border: 0; padding: 0; box-shadow: none; border-radius: 0; }
 .widget-bare iframe { display: block; border: 0; width: 320px; height: 120px; background: transparent; color-scheme: normal; }
+
+/* Discord call widgets */
+.voice-rows { display: grid; gap: 6px; margin-top: 6px; }
+.voice-empty .voice-rows::after { content: "No one in the call"; font-size: 20px; opacity: 0.6; }
+.voice-person { display: flex; align-items: center; gap: 12px; font-size: 30px; opacity: 0.55; transition: opacity 0.15s; }
+.voice-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--green-edge); flex: none; transition: background 0.1s, box-shadow 0.1s; }
+.voice-person.talking { opacity: 1; color: var(--green); }
+.voice-person.talking .voice-dot { background: var(--green); box-shadow: 0 0 14px var(--green); }
+.voice-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
+.talk-row { display: grid; grid-template-columns: 170px 200px auto; align-items: center; gap: 12px; font-size: 24px; }
+.talk-row .bar { height: 14px; background: rgba(255, 255, 255, 0.12); border-radius: 99px; overflow: hidden; }
+.talk-row.talking .voice-name, .talk-row.talking .talk-clock { color: var(--green); }
+.talk-clock { font-variant-numeric: tabular-nums; text-align: right; }

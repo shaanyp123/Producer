@@ -76,6 +76,33 @@
 </section>
 
 <section>
+  <h2>Discord call <span id="discord-status" class="status off">Off</span></h2>
+  <p id="discord-message" class="hint" hidden></p>
+  <div class="row">
+    <button id="discord-on" class="btn" type="button"></button>
+    <button id="discord-reset" class="btn" type="button">Reset talk time</button>
+  </div>
+  <div id="discord-people"></div>
+  <p class="setting"><label for="discord-noise">Ignore quiet noise (breathing, typing, clicks)</label>
+    <select id="discord-noise">
+      <option value="off">Off</option><option value="low">A little</option>
+      <option value="medium">Medium</option><option value="high">A lot</option>
+    </select></p>
+  <div class="row">
+    <button id="discord-add-talking" class="btn" type="button">Show who's talking</button>
+    <button id="discord-add-talktime" class="btn" type="button">Show talk time</button>
+    <button id="discord-add-soundboard" class="btn" type="button">Add soundboard counter</button>
+  </div>
+  <p class="hint">The bot only listens for who is making sound. Nothing is recorded or turned into text, and nothing said in Discord is ever a command.</p>
+  <form id="discord-token-form">
+    <label>Discord bot token <span id="discord-token-state" class="hint"></span>
+      <input id="discord-token" type="password" autocomplete="off" maxlength="200" required>
+    </label>
+    <button class="btn">Save token</button>
+  </form>
+</section>
+
+<section>
   <h2>On the overlay</h2>
   <div id="widgets"></div>
   <p id="empty" class="hint">Nothing yet. Ask for a widget above, or add a counter below.</p>
@@ -112,12 +139,6 @@
   <h2>Settings and updates</h2>
   <p class="setting">Approve newly designed widgets before they go on stream:
     <button id="approve-new" class="btn" type="button"></button></p>
-  <form id="discord-token-form">
-    <label>Discord bot token <span id="discord-token-state" class="hint"></span>
-      <input id="discord-token" type="password" autocomplete="off" maxlength="200" required>
-    </label>
-    <button class="btn">Save token</button>
-  </form>
   <p class="setting"><span id="update-status" role="status"></span>
     <button id="update-check" class="btn" type="button">Check for updates</button>
     <button id="update-install" class="btn primary" type="button" hidden>Update and restart</button></p>

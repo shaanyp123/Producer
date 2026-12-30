@@ -188,6 +188,74 @@
     },
   };
 
+  // ---- Discord call widgets: filled in live from the "voices" message --------
+
+  let voices = []; // [{ name, talking, seconds }]
+
+  function talkClock(seconds) {
+    const total = Math.floor(seconds);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = String(total % 60).padStart(2, "0");
+    return h ? h + ":" + String(m).padStart(2, "0") + ":" + s : m + ":" + s;
+  }
+
+  function voiceRows(node, className, fill) {
+    const rows = node.querySelector(".voice-rows");
+    while (rows.children.length > voices.length) rows.lastChild.remove();
+    voices.forEach((person, i) => {
+      let row = rows.children[i];
+      if (!row) {
+        row = el("div", className);
+        rows.append(row);
+      }
+      fill(row, person);
+    });
+    node.classList.toggle("voice-empty", voices.length === 0);
+  }
+
+  renderers.talking = {
+    build(node) {
+      titled(node, "voice-rows");
+    },
+    update(node, widget) {
+      if (widget) node.querySelector(".widget-title").textContent = widget.title;
+      voiceRows(node, "voice-person", (row, person) => {
+        if (!row.firstChild) row.append(el("span", "voice-dot"), el("span", "voice-name"));
+        row.querySelector(".voice-name").textContent = person.name;
+        row.classList.toggle("talking", person.talking);
+      });
+    },
+  };
+
+  renderers.talktime = {
+    build(node) {
+      titled(node, "voice-rows");
+    },
+    update(node, widget) {
+      if (widget) node.querySelector(".widget-title").textContent = widget.title;
+      const most = Math.max(1, ...voices.map((p) => p.seconds));
+      voiceRows(node, "talk-row", (row, person) => {
+        if (!row.firstChild) {
+          const bar = el("div", "bar");
+          bar.append(el("div", "bar-fill"));
+          row.append(el("span", "voice-name"), bar, el("span", "talk-clock"));
+        }
+        row.querySelector(".voice-name").textContent = person.name;
+        row.querySelector(".bar-fill").style.width = (person.seconds / most) * 100 + "%";
+        row.querySelector(".talk-clock").textContent = talkClock(person.seconds);
+        row.classList.toggle("talking", person.talking);
+      });
+    },
+  };
+
+  function renderVoices(people) {
+    voices = Array.isArray(people) ? people : [];
+    for (const node of shown.values()) {
+      if (node._kind === "talking" || node._kind === "talktime") renderers[node._kind].update(node, null);
+    }
+  }
+
   // ---- Custom widgets: designs made on request, shown in a locked frame ----
   //
   // The frame itself and its restrictions are in frame.js.
@@ -245,6 +313,7 @@
         node = el("div", "widget widget-" + widget.kind);
         renderer.build(node);
         node._remove = renderer.remove;
+        node._kind = widget.kind;
         shown.set(widget.id, node);
       }
       const slot = document.querySelector('.slot[data-slot="' + widget.slot + '"]');
@@ -265,6 +334,7 @@
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.type === "state") render(message.widgets);
+      else if (message.type === "voices") renderVoices(message.people);
     };
     // If Producer restarts, keep what is on screen and quietly reconnect.
     ws.onclose = () => setTimeout(connect, 2000);

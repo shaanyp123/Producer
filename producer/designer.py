@@ -35,6 +35,16 @@ The locked frame
 - No sound of any kind. No storage, no popups, no forms, no links.
 - You may use timers and CSS animation for things that move on their own (clocks, tickers). Keep motion subtle.
 
+Where it runs
+- Inside OBS Studio's built-in browser, on a see-through page laid over the stream. That browser can be a few years \
+behind current Chrome, so use long-established HTML, CSS and JavaScript only: no CSS nesting, :has(), color-mix(), \
+oklch(), @property, container queries, anchor positioning, view transitions or WebGL.
+- Nothing is behind the widget for effects to work on: avoid mix-blend-mode and backdrop-filter.
+- Draw pictures (flames, icons, trophies) as inline SVG shapes or plain CSS. Do not use emoji or special font \
+characters as pictures; they may not appear.
+- render(data) may receive a number as text ("3") or a key may be missing. Convert with Number() and fall back to \
+your defaults, so the widget never ends up blank or half drawn.
+
 Look and feel (already loaded for you)
 - Colors as CSS variables: --black, --green-deep, --green-edge, --green (bright green accent), --red (bright red \
 accent), --white. Dark green and black, with bright green and red accents.

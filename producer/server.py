@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from .brain import Brain
 from .config import Config
 from .core import Core
+from .discord_bot import DiscordBot
 from .settings import save_env_value
 from .state import ActionError
 from .updater import UpdateError, Updater
@@ -37,6 +38,7 @@ class Hub:
     def __init__(self, core: Core) -> None:
         self.core = core
         self.voice: Voice | None = None
+        self.discord: DiscordBot | None = None
         self.overlays: set[WebSocket] = set()
         self.panels: set[WebSocket] = set()
 
@@ -46,6 +48,13 @@ class Hub:
                 await ws.send_json(payload)
             except Exception:
                 sockets.discard(ws)
+
+    async def send_voices(self) -> None:
+        """Who is talking right now. Small and frequent, so it has its own message."""
+        if self.discord is not None:
+            payload = self.discord.voices_view()
+            await self._send_all(self.overlays, payload)
+            await self._send_all(self.panels, payload)
 
     async def broadcast(self) -> None:
         if self.voice is not None:
@@ -96,10 +105,23 @@ def create_app(
     hub.voice = voice
     core.panel_extras["voice"] = voice.view
     brain.needs_approval = lambda: bool(config["approve_new_widgets"])
-    core.panel_extras["options"] = lambda: {
-        "approve_new_widgets": bool(config["approve_new_widgets"]),
-        "discord_token_saved": bool(os.environ.get("DISCORD_BOT_TOKEN")),  # yes/no only, never the token
-    }
+    core.panel_extras["options"] = lambda: {"approve_new_widgets": bool(config["approve_new_widgets"])}
+
+    async def soundboard_clip() -> None:
+        """A bot played a clip in the call. It can add one to soundboard counters and nothing else."""
+        done = []
+        for widget_id in store.fed_by("soundboard"):
+            try:
+                done.append(await core.execute({"type": "counter.add", "id": widget_id, "item": 0, "delta": 1}))
+            except ActionError:
+                pass
+        if done:
+            store.add_log("; ".join(done), source="discord")
+            await hub.broadcast()
+
+    discord = DiscordBot(config, WEB_DIR.parent / "discord", hub.broadcast, hub.send_voices, soundboard_clip)
+    hub.discord = discord
+    core.panel_extras["discord"] = discord.view
     if updater is not None:
         updater.on_change = hub.broadcast
         core.panel_extras["update"] = updater.view
@@ -107,7 +129,7 @@ def create_app(
     async def check_for_update() -> None:
         await asyncio.sleep(5)
         await updater.check(quiet=True)
-    app_state = {"brain": brain, "voice": voice}
+    app_state = {"brain": brain, "voice": voice, "discord": discord}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -116,7 +138,10 @@ def create_app(
             tasks.append(asyncio.create_task(voice.start()))
         if updater is not None:
             tasks.append(asyncio.create_task(check_for_update()))
+        if use_voice:
+            await discord.start()
         yield
+        discord.stop()
         for task in tasks:
             task.cancel()
 
@@ -262,8 +287,29 @@ def create_app(
                 save_env_value(env_path, "DISCORD_BOT_TOKEN", token)
             else:
                 os.environ["DISCORD_BOT_TOKEN"] = token
+            if use_voice:
+                await discord.restart_if_on()
             await hub.broadcast()
             return {"did": "Saved."}
+        except (ActionError, ValueError) as err:
+            return refused(err)
+
+    @app.post("/api/discord")
+    async def discord_settings(request: Request):
+        try:
+            body = await read_json(request)
+            op = body.get("op")
+            if op == "on":
+                await discord.set_on(bool(body.get("on")))
+            elif op == "noise":
+                await discord.set_noise(body.get("level"))
+            elif op == "rename":
+                await discord.rename(body.get("id"), body.get("name"))
+            elif op == "reset_talk_time":
+                await discord.reset_talk_time()
+            else:
+                raise ActionError("That request was not understood.")
+            return {"did": "OK"}
         except (ActionError, ValueError) as err:
             return refused(err)
 
@@ -339,6 +385,9 @@ def create_app(
         group.add(ws)
         try:
             await ws.send_json(view())
+            voices = discord.voices_view()
+            if voices["people"]:
+                await ws.send_json(voices)
             while True:
                 # Pages only listen. Anything they send is ignored, so the
                 # overlay can never be used to give commands.

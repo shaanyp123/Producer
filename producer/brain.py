@@ -51,7 +51,9 @@ including who it must be about and what should not count if that is easy to conf
 blames or insults their own teammates; remarks about opponents do not count"). If they later say it is \
 counting the wrong things, update it with counter_listen. Use listen_for only for that; an ordinary \
 counter has none.
-- If no built-in widget (counter, timer, poll, goal, note, trades) can do what they ask, first look in \
+- For anything about the Discord voice call (who is talking, talk time, counting soundboard clips) use \
+discord_widget; never design a custom widget for those.
+- If no built-in widget (counter, timer, poll, goal, note, trades, Discord call widgets) can do what they ask, first look in \
 saved_custom_widgets for one that fits and show it with custom_widget_show. Otherwise make a new one with \
 custom_widget_create and a full description. Change what a custom widget shows with custom_widget_update, \
 following its data_notes.
@@ -119,6 +121,8 @@ TOOLS = [
     _tool("widget_change", "Rename, move, hide or show any widget, or change a note's text.",
           {"widget": _S, "new_title": _S, "position": _POSITION, "visible": _B, "text": _S}, ["widget"]),
     _tool("widget_remove", "Take a widget off the overlay for good.", {"widget": _S}, ["widget"]),
+    _tool("discord_widget", "Put a Discord voice call widget on the overlay: who_is_talking (names light up as people talk), talk_time (how long each person has talked) or soundboard_counter (counts clips the soundboard bot plays). These fill themselves in from the call.",
+          {"kind": {"type": "string", "enum": ["who_is_talking", "talk_time", "soundboard_counter"]}, "title": _S, "position": _POSITION}, ["kind"]),
     _tool("custom_widget_create", "Design a brand-new kind of widget when no built-in one fits. Slow (up to a minute) and costs more, so only use it when needed. It is saved for reuse and shown at once.",
           {"name": {**_S, "description": "Short name, 1-3 words."}, "description": {**_S, "description": "Everything the designer needs: what it shows, how it should look and behave, starting values."}}, ["name", "description"]),
     _tool("custom_widget_show", "Show a saved custom widget on the overlay.",
@@ -176,6 +180,13 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "widget.update", "id": g("widget"), "title": g("new_title"), "slot": g("position"), "visible": g("visible"), "text": g("text")}
     if name == "widget_remove":
         return {"type": "widget.remove", "id": g("widget")}
+    if name == "discord_widget":
+        kind = g("kind")
+        if kind == "soundboard_counter":
+            return {"type": "widget.create", "kind": "counter", "title": g("title") or "Soundboard", "slot": g("position"), "feed": "soundboard"}
+        if kind == "talk_time":
+            return {"type": "widget.create", "kind": "talktime", "title": g("title") or "Talk time", "slot": g("position")}
+        return {"type": "widget.create", "kind": "talking", "title": g("title") or "Voice", "slot": g("position")}
     if name == "custom_widget_show":
         return {"type": "custom.show", "template": g("name"), "slot": g("position"), "fresh": g("fresh_start")}
     if name == "custom_widget_update":

@@ -149,6 +149,12 @@
     note(rows, w) {
       rows.append(el("span", "summary", w.text));
     },
+    talking(rows) {
+      rows.append(el("span", "summary", "Who's talking in the Discord call (fills in by itself)"));
+    },
+    talktime(rows) {
+      rows.append(el("span", "summary", "Talk time per person in the Discord call (fills in by itself)"));
+    },
     custom(rows, w) {
       rows.append(el("span", "summary", "Custom widget · " + JSON.stringify(w.data).slice(0, 120)));
     },
@@ -184,6 +190,12 @@
       watch.querySelector(".watch-text").textContent = "Listening for: " + widget.watch;
     } else if (watch) {
       watch.remove();
+    }
+    let feed = card.querySelector(".feed");
+    if (widget.feed === "soundboard" && !feed) {
+      card.append(el("div", "feed hint", "Adds one by itself each time the soundboard bot plays a clip."));
+    } else if (widget.feed !== "soundboard" && feed) {
+      feed.remove();
     }
     if (widget.kind === "counter") {
       updateCounter(rows, widget);
@@ -278,6 +290,61 @@
     }
   }
 
+  // ---- Discord call ---------------------------------------------------------
+
+  const DISCORD_STATES = {
+    off: "Off", starting: "Starting…", waiting: "Waiting for you", joining: "Joining…", joined: "In the call", error: "Problem",
+  };
+  let discordPeople = [];
+  let liveVoices = [];
+
+  function talkClock(seconds) {
+    const total = Math.floor(seconds);
+    return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+  }
+
+  function renderDiscord(discord) {
+    $("discord-status").textContent = DISCORD_STATES[discord.state] + (discord.channel ? ": " + discord.channel : "");
+    $("discord-status").className = "status " + (discord.state === "joined" ? "on" : "off");
+    $("discord-message").textContent = discord.message;
+    $("discord-message").hidden = !discord.message;
+    $("discord-on").textContent = discord.on ? "Turn off (bot leaves the call)" : "Turn on (bot joins your call)";
+    $("discord-on").onclick = () => post("/api/discord", { op: "on", on: !discord.on });
+    if (document.activeElement !== $("discord-noise")) $("discord-noise").value = discord.noise;
+    $("discord-token-state").textContent = discord.token_saved ? "(saved — paste a new one to replace it)" : "(not saved yet)";
+    discordPeople = discord.people;
+    const list = $("discord-people");
+    while (list.children.length > discord.people.length) list.lastChild.remove();
+    discord.people.forEach((person, index) => {
+      let row = list.children[index];
+      if (!row || row.dataset.id !== person.id) {
+        const fresh = el("div", "item-row person");
+        fresh.dataset.id = person.id;
+        const name = el("input");
+        name.maxLength = 40;
+        name.setAttribute("aria-label", "Name shown on stream");
+        name.addEventListener("change", () => post("/api/discord", { op: "rename", id: person.id, name: name.value }));
+        fresh.append(el("span", "voice-dot"), name, el("span", "hint talk"));
+        if (row) row.replaceWith(fresh);
+        else list.append(fresh);
+        row = fresh;
+      }
+      const input = row.querySelector("input");
+      input.title = "Shown on stream. Discord name: " + person.discord_name;
+      if (document.activeElement !== input) input.value = person.name;
+    });
+    renderVoices(liveVoices);
+  }
+
+  function renderVoices(people) {
+    liveVoices = people || [];
+    [...$("discord-people").children].forEach((row, index) => {
+      const live = liveVoices[index];
+      row.classList.toggle("talking", Boolean(live && live.talking));
+      row.querySelector(".talk").textContent = live ? "talked " + talkClock(live.seconds) : "";
+    });
+  }
+
   const UPDATE_TEXT = {
     unknown: "Not checked for updates yet.",
     checking: "Checking for updates…",
@@ -287,9 +354,6 @@
     const approve = options.approve_new_widgets;
     $("approve-new").textContent = approve ? "On — turn off" : "Off — turn on";
     $("approve-new").onclick = () => post("/api/option", { name: "approve_new_widgets", on: !approve });
-    $("discord-token-state").textContent = options.discord_token_saved
-      ? "(saved — paste a new one to replace it)"
-      : "(not saved yet)";
     if (!update) {
       $("update-status").textContent = "Updates aren't available in this copy.";
       $("update-check").hidden = true;
@@ -471,6 +535,7 @@
     renderWidgets(state.widgets);
     renderSaved(state.saved || []);
     renderSettings(state.options || {}, state.update);
+    if (state.discord) renderDiscord(state.discord);
     renderLog(state.log);
     $("undo").disabled = !state.undo;
     $("undo").title = state.undo ? "Undo: " + state.undo : "Nothing to undo";
@@ -490,6 +555,7 @@
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.type === "state") render(message);
+      else if (message.type === "voices") renderVoices(message.people);
     };
     ws.onclose = () => {
       setStatus(false);
@@ -517,6 +583,13 @@
   );
   $("microphone").addEventListener("change", () =>
     post("/api/voice", { op: "microphone", name: $("microphone").value })
+  );
+  $("discord-reset").addEventListener("click", () => post("/api/discord", { op: "reset_talk_time" }));
+  $("discord-noise").addEventListener("change", () => post("/api/discord", { op: "noise", level: $("discord-noise").value }));
+  $("discord-add-talking").addEventListener("click", () => send({ type: "widget.create", kind: "talking", title: "Voice" }));
+  $("discord-add-talktime").addEventListener("click", () => send({ type: "widget.create", kind: "talktime", title: "Talk time" }));
+  $("discord-add-soundboard").addEventListener("click", () =>
+    send({ type: "widget.create", kind: "counter", title: "Soundboard", feed: "soundboard" })
   );
   $("discord-token-form").addEventListener("submit", async (event) => {
     event.preventDefault();

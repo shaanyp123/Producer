@@ -1,7 +1,7 @@
 # Producer
 
 An AI stream producer that runs on your Windows PC next to OBS.
-It is being built in steps. **So far: the overlay with six kinds of widget plus custom ones made on request, OBS control, push-to-talk or typed requests, background trackers, and one-click updates.**
+It is being built in steps. **So far: the overlay with six kinds of widget plus custom ones made on request, OBS control, push-to-talk or typed requests, background trackers, one-click updates, and a Discord bot that shows who's talking.**
 
 ## What you need
 
@@ -118,11 +118,27 @@ It takes up to a minute and costs roughly 10 to 20 cents, once. After that it's 
 - **Delete** in Saved custom widgets removes one for good (Undo brings it back).
 - Custom widgets run in a locked frame on the overlay: no internet, no sound, no files, and no way to reach the control panel, OBS or your PC. They receive their own numbers and nothing else.
 
-## Discord bot (test stage)
+## Discord call
 
-Producer is getting a bot that sits in your Discord voice call and knows who is talking. This first step is only a test: the bot joins, shows who is talking, and leaves. **Nothing is recorded, turned into text, saved or sent to Claude**, and the bot never makes a sound.
+A bot sits in your Discord voice call so Producer knows who is talking. So far it does three things, all free:
+
+- **Who's talking**: names on the overlay light up as each person talks.
+- **Talk time**: a bar per person showing how long they have talked.
+- **Soundboard counter**: adds one each time the soundboard bot plays a clip.
+
+It only measures how loud each person is. **Nothing is recorded, turned into text, saved or sent to Claude**, the bot never makes a sound, and nothing said in Discord is ever a command. Other bots in the call are never treated as people.
 
 Your friends will see the bot in the call. Tell them what it is. When the later features that turn speech into text are built, get their agreement before switching those on.
+
+**Using it** (after the one-time setup below)
+
+1. In the control panel's **Discord call** box, click **Turn on**. The bot joins whichever voice channel you are in, follows you if you move, and leaves when the channel empties or you click **Turn off**.
+2. Click **Show who's talking**, **Show talk time** or **Add soundboard counter**, or just ask: "show who's talking", "put up a talk time meter", "count the soundboard".
+3. Each person in the call is listed with a name box. Type a different name there to change what viewers see.
+4. **Ignore quiet noise** stops breathing, typing and clicks from counting as talking. Raise it if names light up when nobody is speaking; lower it if quiet talkers are missed.
+5. **Reset talk time** starts the totals again. They also start again when Producer restarts.
+
+The first start after installing Node.js takes an extra minute while start.bat installs the helper's parts.
 
 **One-time setup (about ten minutes, free)**
 
@@ -134,12 +150,7 @@ Your friends will see the bot in the call. Tell them what it is. When the later 
    - **If the server isn't yours:** only someone with the **Manage Server** permission can add a bot. Send that link to the server's owner or an admin, tell them what the bot does, and ask them to open it and click **Authorize**. The link is safe to share; the token is not.
    - Or make your own free server (the **+** at the bottom of Discord's server list), add the bot there, and have your friends join its voice channel.
 
-**Run the test**
-
-1. Join your usual voice channel, with your friends and the soundboard bot if you can.
-2. Double-click **discord-test.bat** in the Producer folder. The first run installs what it needs (about a minute).
-3. Take turns talking for a few minutes. Have one friend leave and rejoin. Play a soundboard clip.
-4. It stops by itself after 5 minutes (or press Ctrl+C). The result is saved in `data\discord-test-result.txt`, with no names in it.
+**If something isn't working**: double-click **discord-test.bat**. It joins the call for five minutes, shows who it hears, and saves a summary (no names in it) to `data\discord-test-result.txt`.
 
 ## Updating to a newer version
 
