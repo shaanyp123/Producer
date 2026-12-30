@@ -128,6 +128,7 @@ If you ask for something none of the built-in widgets can do, Producer designs a
 It takes up to a minute and costs roughly 10 to 20 cents, once. After that it's in **Saved custom widgets** in the control panel, and showing it again ("bring back the win streak") is instant and free. Update it by voice like anything else ("streak is three").
 
 - To see a new widget before your viewers do, turn on **Approve newly designed widgets before they go on stream** under **Settings and updates**. A new design then appears in the control panel first, exactly as it will look, with **Approve and show on stream** and **Discard** buttons. Only that click can put it live; asking by voice can't skip it.
+- To change how one looks, just say it: "make the flame blue", "bigger numbers on the win streak", "add a crown at ten". It takes up to a minute and costs about the same as a new one (10 to 20 cents). The numbers on screen carry over, and **undo** brings the old look back. With approval switched on, the new look waits in the control panel first while the old one stays on stream.
 - If you don't like how one came out, say **undo** and ask again with more detail.
 - **Delete** in Saved custom widgets removes one for good (Undo brings it back).
 - Custom widgets run in a locked frame on the overlay: no internet, no sound, no files, and no way to reach the control panel, OBS or your PC. They receive their own numbers and nothing else.

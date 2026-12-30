@@ -723,6 +723,25 @@ class Store:
         self.widgets[widget["id"]] = widget
         return f"Added “{title}”"
 
+    def replace_design(self, old_id: str, design: dict[str, Any]) -> str:
+        """Swap a saved design for a new version of itself. Numbers on screen carry over. Can be undone."""
+        old = self.library.items.get(old_id)
+        if old is None:
+            raise ActionError("That saved widget no longer exists.")
+        before = copy.deepcopy(self.widgets)
+        fresh = {k: v for k, v in design.items() if k not in ("pending", "replaces", "id")}
+        fresh["name"] = old["name"]
+        self.library.save(fresh)
+        defaults = fresh.get("default_data") or {}
+        for widget in self.widgets.values():
+            if widget["kind"] == "custom" and widget["template"] == old_id:
+                kept = {k: v for k, v in widget.get("data", {}).items() if k in defaults}
+                widget["data"] = {**copy.deepcopy(defaults), **kept}
+        did = f"Changed the look of “{old['name']}”"
+        self.push_undo({"label": did, "widgets": before, "design": old})
+        self._save()
+        return did
+
     def _custom_data(self, action: dict[str, Any]) -> str:
         widget = self._widget(action, "custom")
         changes = action.get("data")

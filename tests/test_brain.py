@@ -350,3 +350,41 @@ def test_smarter_model_can_be_chosen():
     b.smart = lambda: True
     run(b.handle("death counter", "typed"))
     assert b.client.calls[0]["model"] == "claude-sonnet-5-6" and core.store.find("deaths")
+
+
+def test_restyling_a_custom_widget_keeps_its_numbers_and_can_be_undone(tmp_path):
+    blue = "<div class='box' style='color:blue'><b id=n></b><i id=c></i></div><script>function render(d){document.getElementById('n').textContent=d.streak}</script>"
+    b, core = design_rig(
+        [reply(tool("custom_widget_create", name="Win Streak", description="flame")),
+         reply(tool("custom_widget_update", widget="Win Streak", data={"streak": 4})),
+         reply(tool("custom_widget_restyle", widget="win streak", change="make the flame blue and add a crown")),
+         reply(tool("undo"))],
+        [design_reply(), design_reply(html=blue, data='{"streak": 0, "crown": false}')], tmp_path)
+    run(b.handle("make a win streak", "voice"))
+    run(b.handle("streak is four", "voice"))
+    old_html = core.store.library.items["win-streak"]["html"]
+    assert run(b.handle("make the flame blue", "voice")) == "Changed the look of “Win Streak”"
+    sent = b.client.design_calls[1]["messages"][0]["content"]
+    assert "make the flame blue and add a crown" in sent and old_html in sent and "current_data_notes" in sent
+    widget = core.store.find("win streak")
+    assert widget["data"] == {"streak": 4, "crown": False}            # the number carried over
+    assert core.store.overlay_view()["widgets"][0]["html"] == blue and len(core.store.library.items) == 1
+    run(b.handle("undo", "voice"))
+    assert core.store.overlay_view()["widgets"][0]["html"] == old_html and core.store.find("win streak")["data"] == {"streak": 4}
+
+
+def test_restyle_waits_for_approval_when_the_option_is_on(tmp_path):
+    b, core = design_rig(
+        [reply(tool("custom_widget_create", name="Win Streak", description="flame")),
+         reply(tool("custom_widget_restyle", widget="Win Streak", change="blue")),
+         reply(tool("custom_widget_restyle", widget="Nothing", change="blue")), reply(text("No such widget."), stop="end_turn")],
+        [design_reply(), design_reply(html="<i></i><script>function render(d){}</script>")], tmp_path)
+    run(b.handle("make a win streak", "voice"))
+    old_html = core.store.library.items["win-streak"]["html"]
+    b.needs_approval = lambda: True
+    assert "waiting for you to approve" in run(b.handle("make it blue", "voice"))
+    assert core.store.overlay_view()["widgets"][0]["html"] == old_html      # still the old look on stream
+    waiting = [d for d in core.store.library.view() if d["pending"]]
+    assert len(waiting) == 1 and core.store.library.items[waiting[0]["id"]]["replaces"] == "win-streak"
+    run(b.handle("restyle nothing", "voice"))
+    assert len(b.client.design_calls) == 2                                   # nothing paid for when there is no such widget

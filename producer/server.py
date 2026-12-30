@@ -386,6 +386,12 @@ def create_app(
         try:
             body = await read_json(request)
             design = waiting_design(body.get("id"))
+            if body.get("accept") and design.get("replaces"):
+                store.library.delete(design["id"])
+                did = store.replace_design(design["replaces"], design)
+                store.add_log(did, source="panel")
+                await hub.broadcast()
+                return {"did": did}
             if body.get("accept"):
                 store.library.save({k: v for k, v in design.items() if k != "pending"})
                 did = await core.run({"type": "custom.show", "template": design["id"], "fresh": True}, source="panel")

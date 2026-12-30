@@ -68,17 +68,39 @@ DESIGN_SCHEMA = {
 }
 
 
-async def design_widget(client: anthropic.AsyncAnthropic, name: str, description: str) -> tuple[dict[str, Any], Any]:
-    """Returns (design, api_response). Raises ActionError with a plain message on failure."""
+RESTYLE_NOTE = """You are changing a widget you designed earlier. Its current version is below.
+
+Make the change the streamer asked for and keep everything else as it is: same layout, same behaviour, same \
+look, unless the change calls for otherwise. Keep the same data keys with the same meaning, so the numbers on \
+screen carry over; only add a key if the change truly needs one. Return the complete new widget, not a patch."""
+
+
+async def design_widget(
+    client: anthropic.AsyncAnthropic,
+    name: str,
+    description: str,
+    previous: dict[str, Any] | None = None,
+    change: str = "",
+) -> tuple[dict[str, Any], Any]:
+    """Returns (design, api_response). Raises ActionError with a plain message on failure.
+
+    With `previous`, the existing design is changed as `change` describes instead of starting fresh.
+    """
+    content = f"Widget name: {name}\n\nWhat the streamer asked for: {description}"
+    if previous is not None:
+        content = (
+            f"{RESTYLE_NOTE}\n\nWidget name: {name}\n\nWhat it was originally asked to be: {description}\n\n"
+            f"<current_html>\n{previous.get('html', '')}\n</current_html>\n\n"
+            f"<current_default_data>{json.dumps(previous.get('default_data') or {})}</current_default_data>\n\n"
+            f"<current_data_notes>{previous.get('data_notes', '')}</current_data_notes>\n\n"
+            f"The change the streamer wants now: {change}"
+        )
     request: dict[str, Any] = dict(
         model=DESIGN_MODEL,
         max_tokens=16000,
         system=DESIGN_SYSTEM,
         output_config={"effort": "medium", "format": {"type": "json_schema", "schema": DESIGN_SCHEMA}},
-        messages=[{
-            "role": "user",
-            "content": f"Widget name: {name}\n\nWhat the streamer asked for: {description}",
-        }],
+        messages=[{"role": "user", "content": content}],
     )
     slow = client.with_options(timeout=180.0, max_retries=1)
 

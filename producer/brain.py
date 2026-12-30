@@ -62,7 +62,8 @@ discord_widget; never design a custom widget for those.
 - If no built-in widget (counter, timer, poll, goal, note, trades, Discord call widgets) can do what they ask, first look in \
 saved_custom_widgets for one that fits and show it with custom_widget_show. Otherwise make a new one with \
 custom_widget_create and a full description. Change what a custom widget shows with custom_widget_update, \
-following its data_notes.
+following its data_notes. Change how one looks or behaves ("make the flame blue", "bigger numbers", "add a \
+crown at ten") with custom_widget_restyle, never by making a second widget.
 - Trades are only what the streamer tells you. A percent or dollar result is worked out for you from entry \
 and exit prices; never estimate one. Options prices are per share (the premium).
 - Starting or stopping the stream is never done by you: obs_request_stream only asks the streamer to \
@@ -139,6 +140,8 @@ TOOLS = [
           {"kind": {"type": "string", "enum": ["who_is_talking", "talk_time", "soundboard_counter"]}, "title": _S, "position": _POSITION}, ["kind"]),
     _tool("custom_widget_create", "Design a brand-new kind of widget when no built-in one fits. Slow (up to a minute) and costs more, so only use it when needed. It is saved for reuse and shown at once.",
           {"name": {**_S, "description": "Short name, 1-3 words."}, "description": {**_S, "description": "Everything the designer needs: what it shows, how it should look and behave, starting values."}}, ["name", "description"]),
+    _tool("custom_widget_restyle", "Change how an existing custom widget looks or behaves: colours, size, layout, animation, wording, adding or removing a part. Slow (up to a minute) and costs like making a new one. Not for changing the values it shows.",
+          {"widget": {**_S, "description": "The custom widget's name."}, "change": {**_S, "description": "Exactly what should be different, in full."}}, ["widget", "change"]),
     _tool("custom_widget_show", "Show a saved custom widget on the overlay.",
           {"name": _S, "position": _POSITION, "fresh_start": {**_B, "description": "Reset its data to the starting values."}}, ["name"]),
     _tool("custom_widget_update", "Change what a custom widget shows. data holds only the keys to change, following the widget's data_notes.",
@@ -219,7 +222,7 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "obs.stream", "active": g("live")}
     if name == "undo":
         return {"type": "undo"}
-    if name in ("custom_widget_create", "remember_note"):
+    if name in ("custom_widget_create", "custom_widget_restyle", "remember_note"):
         return {"type": name}  # handled by the brain itself, not as a plain action
     raise ActionError(f"Unknown tool {name}.")
 
@@ -403,6 +406,8 @@ class Brain:
                     args = dict(block.input or {})
                     if block.name == "custom_widget_create":
                         line = await self._design(args)
+                    elif block.name == "custom_widget_restyle":
+                        line = await self._restyle(args)
                     elif block.name == "remember_note":
                         note = re.sub(r"\s+", " ", str(args.get("text") or "")).strip()[:200]
                         if not note:
@@ -444,6 +449,32 @@ class Brain:
         saved = self.core.store.library.save(design)
         await self.core.execute({"type": "custom.show", "template": saved["id"], "fresh": True})
         return f"Made a new widget “{name}” and saved it"
+
+    async def _restyle(self, args: dict[str, Any]) -> str:
+        """Have the stronger model change an existing custom widget's design."""
+        store = self.core.store
+        change = str(args.get("change") or "").strip()[:1000]
+        ref = args.get("widget")
+        try:
+            old = store.library.items.get(store.find(ref, "custom")["template"])
+        except ActionError:
+            old = store.library.find(ref)
+        if old is None or old.get("pending") or old.get("replaces"):
+            raise ActionError(f"There is no custom widget called “{ref}” to change.")
+        if not change:
+            raise ActionError("Say what should change.")
+        self.designing = old["name"]
+        await self.core.notify()
+        try:
+            design, response = await design_widget(self.client, old["name"], old.get("description", ""), old, change)
+        finally:
+            self.designing = None
+        self._count(response)
+        design["description"] = (old.get("description", "") + " Later change: " + change)[:1500]
+        if self.needs_approval():
+            store.library.save({**design, "name": f"{old['name']} new look"[:40], "pending": True, "replaces": old["id"]})
+            return f"Redesigned “{old['name']}”. The new look is waiting for you to approve it in the control panel"
+        return store.replace_design(old["id"], design)
 
     async def _create(self, messages: list[dict[str, Any]]):
         request: dict[str, Any] = dict(

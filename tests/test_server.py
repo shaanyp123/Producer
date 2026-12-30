@@ -164,3 +164,18 @@ def test_soundboard_clip_adds_to_fed_counters_only(tmp_path):
     assert c.post("/api/discord", json={"op": "noise", "level": "high"}).status_code == 200
     assert c.post("/api/discord", json={"op": "noise", "level": "silly"}).status_code == 400
     assert c.post("/api/discord", json={"op": "reset_talk_time"}, headers={"Origin": "https://evil.example"}).status_code == 403
+
+
+def test_approving_a_new_look_swaps_it_in(tmp_path):
+    c = client(tmp_path)
+    store = c.app.state.parts["brain"].core.store
+    base = {"name": "Win Streak", "description": "d", "html": "<b>old</b><script>function render(d){}</script>", "default_data": {"streak": 0}, "data_notes": "n"}
+    store.library.save(base)
+    c.post("/api/action", json={"type": "custom.show", "template": "win-streak"})
+    c.post("/api/action", json={"type": "custom.data", "id": "win streak", "data": {"streak": 5}})
+    store.library.save({**base, "name": "Win Streak new look", "html": "<b>new</b><script>function render(d){}</script>", "pending": True, "replaces": "win-streak"})
+    assert c.post("/api/widget-approval", json={"id": "win-streak-new-look", "accept": True}).status_code == 200
+    assert list(store.library.items) == ["win-streak"] and "new" in store.overlay_view()["widgets"][0]["html"]
+    assert store.find("win streak")["data"] == {"streak": 5}
+    c.post("/api/action", json={"type": "undo"})
+    assert "old" in store.overlay_view()["widgets"][0]["html"]
