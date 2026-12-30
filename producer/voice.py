@@ -57,6 +57,32 @@ def key_label(key_id: str | None) -> str:
     return key_id.replace("_", " ").title()
 
 
+# Windows key numbers for keys that have names, so the key's real state can be read directly.
+_WINDOWS_KEYS = {
+    "scroll_lock": 0x91, "pause": 0x13, "caps_lock": 0x14, "num_lock": 0x90, "insert": 0x2D, "home": 0x24,
+    "end": 0x23, "page_up": 0x21, "page_down": 0x22, "delete": 0x2E, "print_screen": 0x2C, "menu": 0x5D,
+    "space": 0x20, "tab": 0x09, "alt": 0x12, "alt_l": 0xA4, "alt_r": 0xA5, "alt_gr": 0xA5, "ctrl": 0x11,
+    "ctrl_l": 0xA2, "ctrl_r": 0xA3, "shift": 0x10, "shift_l": 0xA0, "shift_r": 0xA1,
+    "mouse:x1": 0x05, "mouse:x2": 0x06, "mouse:middle": 0x04,
+    **{f"f{n}": 0x6F + n for n in range(1, 25)},
+}
+
+
+def physically_down(key: str | None) -> bool | None:
+    """Ask Windows whether a key is held right now. None if that can't be told (other systems, unknown keys)."""
+    if not key:
+        return None
+    code = _WINDOWS_KEYS.get(key) or (int(key[2:]) if key.startswith("vk") and key[2:].isdigit() else None)
+    if code is None:
+        return None
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.user32.GetAsyncKeyState(code) & 0x8000)
+    except Exception:
+        return None
+
+
 def key_id(key: Any) -> str | None:
     """Turn a pynput key into a short name we can save."""
     name = getattr(key, "name", None)
@@ -102,6 +128,10 @@ class Voice:
         self.level = 0.0  # how loud the mic is right now (0..1); volume only, no words
 
         self._held: set[str] = set()
+        # Some keys (Scroll Lock among them) and some keyboards report "released" while the key
+        # is still held. So a release only counts once the key has really been up this long.
+        self.release_grace = 0.25
+        self._release_watch = False
         self._recording = False
         self._chunks: list[Any] = []
         self._pre_roll: deque = deque()
@@ -395,8 +425,26 @@ class Voice:
         if not key:
             return
         self._held.discard(key)
-        if key == self.config["talk_key"]:
+        if key != self.config["talk_key"]:
+            return
+        if not self.release_grace:
             self._stop_talking()
+        elif self._recording and not self._release_watch:
+            self._release_watch = True
+            threading.Thread(target=self._wait_for_real_release, args=(key,), daemon=True).start()
+
+    def _wait_for_real_release(self, key: str) -> None:
+        """Stop listening only when the talk key has truly been up for a moment."""
+        step = 0.05
+        up_for = 0.0
+        try:
+            while self._recording and up_for < self.release_grace:
+                time.sleep(step)
+                held = key in self._held or physically_down(key) is True
+                up_for = 0.0 if held else up_for + step
+        finally:
+            self._release_watch = False
+        self._stop_talking()
 
     # ---- choosing keys ------------------------------------------------------
 

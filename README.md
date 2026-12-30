@@ -75,7 +75,7 @@ Hold the talk key, say what you want, let go. Or type the same thing in the box.
 - "Make the win streak twice as big" · "as wide as my face cam" · "back to normal size"
 - "Put the win streak flush in the top left" · "right above my face cam" · "a little lower" · "put it back where it was"
 
-The Activity list shows what it heard and what it did. Requests are carried out one at a time in the order you said them, so you can keep talking while a slow one (designing a widget) finishes. **Undo** reverses the last thing.
+The Activity list shows what it heard and what it did. A yellow **● Working…** badge at the top of the control panel shows while a request is in progress, and anything that needs your approval appears in a yellow box at the very top. Requests are carried out one at a time in the order you said them, so you can keep talking while a slow one (designing a widget) finishes. **Undo** reverses the last thing.
 
 **Good to know**
 

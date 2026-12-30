@@ -182,3 +182,9 @@ textarea {
 }
 .editor .edit-rows .item-row input:first-child { flex: 1; min-width: 0; }
 .editor .edit-rows > .btn { justify-self: start; }
+
+/* Something is in progress, or needs a click */
+.status.working { background: #3a2f08; color: #ffd75e; animation: pulse 1.2s ease-in-out infinite; }
+.waiting { border: 2px solid #ffd75e; box-shadow: 0 0 18px rgba(255, 215, 94, 0.35); animation: pulse 1.6s ease-in-out infinite; }
+.waiting h2 { color: #ffd75e; font-size: 15px; }
+@keyframes pulse { 50% { opacity: 0.72; } }

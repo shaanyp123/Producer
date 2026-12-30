@@ -10,6 +10,7 @@
 <header>
   <h1>PRODUCER</h1>
   <span id="status" class="status off">Connecting…</span>
+  <span id="working" class="status working" role="status" hidden></span>
   <span id="listening" class="status listening" hidden title="A tracker is active, so Producer is listening in the background">● Listening</span>
   <button id="undo" class="btn" disabled>Undo</button>
 </header>
@@ -21,6 +22,12 @@
   <span class="hint">Nothing happens until you click.</span>
   <button id="confirm-yes" class="btn danger-solid" type="button">Confirm</button>
   <button id="confirm-no" class="btn" type="button">Cancel</button>
+</section>
+
+<section id="waiting-section" class="waiting" hidden>
+  <h2>⚠ Waiting for your OK</h2>
+  <p class="hint">This is how it will look. It is not on stream until you approve it.</p>
+  <div id="waiting"></div>
 </section>
 
 <section>
@@ -127,12 +134,6 @@
   <h2>On the overlay</h2>
   <div id="widgets"></div>
   <p id="empty" class="hint">Nothing yet. Ask for a widget above, or add a counter below.</p>
-</section>
-
-<section id="waiting-section" class="waiting" hidden>
-  <h2>New widget waiting for your OK</h2>
-  <p class="hint">This is how it will look. It is not on stream until you approve it.</p>
-  <div id="waiting"></div>
 </section>
 
 <section id="saved-section" hidden>

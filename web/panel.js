@@ -400,6 +400,7 @@
   // ---- Newly designed widgets waiting for approval -------------------------
   // Each is previewed in the same locked frame the overlay uses (frame.js).
 
+  let waitingCount = 0;
   const previews = new Map(); // design id -> { row, frame, data, ready }
 
   addEventListener("message", (event) => {
@@ -433,6 +434,9 @@
 
   function renderWaiting(waiting) {
     $("waiting-section").hidden = waiting.length === 0;
+    document.title = (waiting.length ? "(" + waiting.length + " waiting) " : "") + "Producer control panel";
+    if (waiting.length > waitingCount) $("waiting-section").scrollIntoView({ behavior: "smooth", block: "start" });
+    waitingCount = waiting.length;
     const seen = new Set();
     for (const item of waiting) {
       seen.add(item.id);
@@ -689,6 +693,14 @@
     else if (!voice.talk_key_set) status = "Pick a talk key below, or type a request.";
     else status = "Hold " + voice.talk_key + " and talk, or type a request.";
     $("voice-status").textContent = status;
+    // The badge in the header: visible from across the room while something is in progress.
+    let working = "";
+    if (brain.designing) working = "● Designing “" + brain.designing + "”…";
+    else if (brain.busy) working = "● Working…";
+    else if (voice.state === "transcribing") working = "● Working…";
+    if (working && brain.waiting) working += " +" + brain.waiting + " waiting";
+    $("working").textContent = working;
+    $("working").hidden = !working;
     $("voice-status").className = "voice-status" + (voice.state === "listening" || capturing ? " hot" : "");
 
     const problems = voice.problems.slice();

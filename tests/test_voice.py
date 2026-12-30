@@ -33,6 +33,7 @@ class Rig:
             pass
 
         self.voice = Voice(self.config, on_speech, on_action, on_change)
+        self.voice.release_grace = 0  # tests release the key for real
         v = self.voice
         v._np = np
         v.hotkeys_problem = v.mic_problem = v.model_problem = None
@@ -134,4 +135,28 @@ def test_background_listening_collects_sentences_only_when_switched_on(tmp_path)
         rig.speak(3); quiet(1.5)
         await asyncio.sleep(0.1)
         assert len(overheard) == 1
+    asyncio.run(go())
+
+
+def test_a_false_key_release_does_not_end_the_request(tmp_path, monkeypatch):
+    import producer.voice as voice_module
+    held = {"down": True}
+    monkeypatch.setattr(voice_module, "physically_down", lambda key: held["down"])
+
+    async def go():
+        rig = Rig(tmp_path)
+        v = rig.voice
+        v.loop = asyncio.get_running_loop()
+        rig.config.set("talk_key", "f9")
+        v.release_grace = 0.15
+        v._key_down(key(name="f9")); rig.speak(0.5)
+        assert v.state == "listening"
+        v._key_up(key(name="f9"))                 # the keyboard says "released", but the key is still down
+        await asyncio.sleep(0.4)
+        assert v.state == "listening"
+        rig.speak(1)                              # ...and what is said next is still part of the same request
+        held["down"] = False                      # now it really is released
+        await asyncio.sleep(0.5)
+        assert v.state == "idle" and rig.heard == ["1.5s of audio"]        # one request, both halves
+
     asyncio.run(go())
