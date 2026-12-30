@@ -27,6 +27,7 @@ import anthropic
 from .brain import FAST_MODEL, Brain
 from .config import Config
 from .core import Core
+from .picture import Thumbnail, biggest_change, read_png
 from .state import SLOTS, ActionError
 
 MODES = ("off", "ask", "always")   # never look | look when a request is made | watch all the time
@@ -36,6 +37,8 @@ MOVE_COOLDOWN = 120                # seconds before the watcher may move the sam
 HANDS_OFF = 30 * 60                # seconds the watcher leaves a widget alone after the streamer places it
 MAX_MOVES = 2
 MAX_NUDGE = 300
+SAME_PICTURE = 8                   # out of 255: no part of the picture changed by more than this, so it is "the same"
+LOOK_ANYWAY = 5 * 60               # seconds: even a picture that never changes gets a look this often
 
 WATCH_SYSTEM = """You keep an eye on a live stream's layout. You are shown the stream exactly as viewers see \
 it right now (a 1920x1080 picture, scaled down) and a list of the overlay widgets drawn on top of it.
@@ -96,7 +99,11 @@ class Watcher:
         self.note_at = 0.0
         self.looks = 0
         self.problem: str | None = None
+        self.skipped = 0          # looks saved because the picture had not changed
         self._last_image: str | None = None
+        self._last_thumb: Thumbnail | None = None
+        self._last_layout = ""
+        self._last_look = 0.0
         self._moved: dict[str, float] = {}
 
     @property
@@ -109,6 +116,7 @@ class Watcher:
             "seconds": self.config["vision_seconds"],
             "intervals": list(INTERVALS),
             "looks": self.looks,
+            "skipped": self.skipped,
             "note": self.note,
             "problem": self.problem,
         }
@@ -132,6 +140,16 @@ class Watcher:
                 except Exception:
                     pass  # one bad look must never stop the watching, or anything else
 
+    def _layout(self) -> str:
+        """The scene and where every widget is. When this changes, the watcher looks even if the picture seems the same."""
+        # Only what places a widget. Not its numbers or its measured size, which tick
+        # along by themselves (a running timer) without anything having moved.
+        widgets = sorted(
+            (i, w.get("slot"), bool(w.get("visible", True)), w.get("dx"), w.get("dy"), w.get("scale"), w.get("template"))
+            for i, w in self.core.store.widgets.items()
+        )
+        return json.dumps([self.core.obs.current_scene, widgets], ensure_ascii=False, default=str)
+
     async def tick(self) -> None:
         """One look at the stream."""
         client = self.brain.client
@@ -139,12 +157,26 @@ class Watcher:
             return
         if not self.brain.costs.allowed("watching"):
             return  # the monthly limit is reached: what it does by itself pauses
-        image = await self.core.obs.screenshot(LOOK_WIDTH)
-        if not image or image == self._last_image:
-            return  # nothing to see, or nothing has changed since the last look
-        self._last_image = image
         store = self.core.store
         now = time.time()
+        # First, for free and on this PC: has anything changed since the last look? A tiny
+        # copy of the picture is compared tile by tile, so camera grain and a ticking clock
+        # don't count. A still picture (BRB, a paused game, a desktop nobody is touching)
+        # is not sent again until something changes, a widget or scene changes, or five
+        # minutes pass.
+        tiny = await self.core.obs.thumbnail()
+        thumb = read_png(tiny) if tiny else None
+        layout = self._layout()
+        if (thumb is not None and layout == self._last_layout and now - self._last_look < LOOK_ANYWAY
+                and biggest_change(self._last_thumb, thumb) < SAME_PICTURE):
+            self.skipped += 1
+            if self.note:
+                self.note_at = now   # the picture is the same, so the note about it still holds
+            return
+        image = await self.core.obs.screenshot(LOOK_WIDTH)
+        if not image or (thumb is None and image == self._last_image):
+            return  # nothing to see, or (where a tiny copy couldn't be had) exactly the same picture
+        self._last_image, self._last_thumb, self._last_layout, self._last_look = image, thumb, layout, now
         movable = {
             w["id"] for w in store.widgets.values()
             if w.get("visible", True) and now - w.get("placed_at", 0) > HANDS_OFF

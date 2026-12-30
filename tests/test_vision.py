@@ -131,3 +131,61 @@ def test_after_approval_a_missed_design_gets_a_corrected_version_to_approve(tmp_
     waiting = [d for d in core.store.library.view() if d["pending"]]
     assert len(waiting) == 1 and "corrected version is waiting" in core.store.log[0]["did"]
     assert "centre the zero" in b.client.design_calls[0]["messages"][0]["content"][1]["text"]
+
+
+def test_a_still_picture_is_not_sent_again_until_something_changes(monkeypatch):
+    import producer.vision as vision_module
+    from test_picture import make_png
+
+    w, brain, core, obs = rig(*[report(summary=f"look {n}") for n in range(1, 7)])
+    still = bytearray([90]) * (64 * 36 * 3)
+    grain = bytearray(v + (i % 3) for i, v in enumerate(still))           # camera grain: not a change
+    corner = bytearray(still)
+    for y in range(28, 34):
+        for x in range(54 * 3, 62 * 3):
+            corner[y * 64 * 3 + x] = 250                                   # something appears in one corner
+    obs.tiny = still
+
+    async def thumbnail(width=64):
+        return make_png(64, 36, bytes(obs.tiny))
+
+    obs.thumbnail = thumbnail
+    clock = [1000.0]
+    monkeypatch.setattr(vision_module.time, "time", lambda: clock[0])
+
+    def look():
+        obs.frame += 1                      # the full picture differs every time, as a live one always does
+        clock[0] += 8
+        run(w.tick())
+        return len(brain.client.calls), len(obs.shots)
+
+    assert look() == (1, 1)                 # the first look goes to Claude
+    assert look() == (1, 1)                 # same picture: nothing sent, and the full picture isn't even fetched
+    obs.tiny = grain
+    assert look() == (1, 1)                 # grain is still the same picture
+    assert w.skipped == 2 and w.screen_note() == "look 1"   # and the note about it is kept fresh
+    obs.tiny = corner
+    assert look() == (2, 2)                 # something appeared: look
+    assert look() == (2, 2)
+    core.store.apply({"type": "widget.create", "kind": "counter", "title": "Deaths"})
+    assert look() == (3, 3)                 # a widget was added: look, even though the tiny copy is the same
+    core.store.apply({"type": "counter.add", "id": "deaths", "delta": 1})
+    assert look() == (3, 3)                 # a number ticking up moves nothing
+    obs.current_scene = "BRB"
+    assert look() == (4, 4)                 # the scene changed: look
+    clock[0] += 5 * 60
+    assert look() == (5, 5)                 # and even a picture that never changes gets a look every five minutes
+    assert w.view()["skipped"] == 4
+
+
+def test_without_a_tiny_copy_the_watcher_looks_as_it_did_before():
+    w, brain, core, obs = rig(report(), report())
+
+    async def thumbnail(width=64):
+        return b"not a picture"             # an OBS that can't give a tiny copy
+
+    obs.thumbnail = thumbnail
+    run(w.tick()); run(w.tick())            # the identical picture is still skipped
+    assert len(brain.client.calls) == 1
+    obs.frame = 1; run(w.tick())            # any other picture is looked at
+    assert len(brain.client.calls) == 2 and w.skipped == 0

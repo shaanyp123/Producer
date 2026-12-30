@@ -68,6 +68,10 @@ class FakeObs:
 
     def answer(self, kind: str, d: dict):
         self.requests.append(kind)
+        if kind == "GetSourceScreenshot" and d.get("imageFormat") == "png":
+            self.thumbnails = getattr(self, "thumbnails", 0) + 1
+            self.thumbnail_width = d.get("imageWidth")
+            return True, {"imageData": "data:image/png;base64," + getattr(self, "tiny", "")}, []
         if kind == "GetSourceScreenshot":
             self.screenshots = getattr(self, "screenshots", 0) + 1
             return True, {"imageData": "data:image/jpg;base64," + "A" * 200 + str(getattr(self, "frame", 0))}, []

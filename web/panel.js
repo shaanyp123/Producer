@@ -527,7 +527,9 @@
     $("vision-note").textContent = vision.problem
       ? vision.problem
       : "It only ever sees OBS's output, the same picture your viewers get. " +
-        (vision.mode === "always" ? vision.looks + " looks so far. " : "") +
+        (vision.mode === "always"
+          ? vision.looks + " looks so far" + (vision.skipped ? ", and " + vision.skipped + " saved because nothing had changed. " : ". ")
+          : "") +
         (vision.note ? "Last saw: " + vision.note : "");
   }
 

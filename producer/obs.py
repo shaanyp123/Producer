@@ -230,6 +230,22 @@ class ObsClient:
         image = image.split(",", 1)[1] if image.startswith("data:") and "," in image else image
         return image if 100 < len(image) < 4_000_000 else None
 
+    async def thumbnail(self, width: int = 64) -> bytes | None:
+        """A tiny copy of what OBS is sending out, as PNG bytes, for comparing on this PC. None if it can't be had."""
+        if not self.connected or not self.current_scene:
+            return None
+        try:
+            data = await self.request("GetSourceScreenshot", {
+                "sourceName": self.current_scene,
+                "imageFormat": "png",
+                "imageWidth": max(8, min(160, int(width))),
+            })
+            image = str(data.get("imageData") or "")
+            image = image.split(",", 1)[1] if image.startswith("data:") and "," in image else image
+            return base64.b64decode(image) if 50 < len(image) < 200_000 else None
+        except (ObsError, ValueError):
+            return None
+
     async def refresh(self) -> None:
         """Re-read everything the control panel shows."""
         scene_list = await self.request("GetSceneList")

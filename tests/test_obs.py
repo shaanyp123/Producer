@@ -176,3 +176,22 @@ def test_unknown_names_are_refused():
                 with pytest.raises(ActionError):
                     await rig.core.run(action)
     run(go())
+
+
+def test_a_tiny_copy_of_the_picture_is_fetched_for_comparing_on_this_pc():
+    import base64
+
+    from producer.picture import read_png
+    from test_picture import REAL_PNG
+
+    async def go():
+        async with Rig() as rig:
+            assert await rig.obs.thumbnail() is None                  # OBS not connected yet
+            await rig.connected()
+            rig.fake.tiny = base64.b64encode(REAL_PNG).decode()
+            picture = read_png(await rig.obs.thumbnail())
+            assert (picture.width, picture.height) == (64, 36) and rig.fake.thumbnail_width == 64
+            assert getattr(rig.fake, "screenshots", 0) == 0          # the full picture was not asked for
+            rig.fake.tiny = ""                                        # an OBS that gives nothing back
+            assert await rig.obs.thumbnail() is None
+    run(go())
