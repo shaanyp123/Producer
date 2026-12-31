@@ -27,6 +27,7 @@ from typing import Any, Awaitable, Callable
 LEVELS = ("off", "suggest", "tell", "silent")
 LEVEL_NAMES = {"off": "Off", "suggest": "Suggest", "tell": "Do it and tell me", "silent": "Do it silently"}
 ACCEPTS_BEFORE_OFFER = 3
+ACCEPTS_AFTER_NO = 10         # yeses needed before the offer is made again, once you've said "keep asking"
 SUGGESTION_SECONDS = 10 * 60
 MAX_SUGGESTIONS = 12
 
@@ -109,7 +110,8 @@ class Autonomy:
         row = self._row(str(behaviour))
         if accept and row["level"] == "suggest":
             return self.set_level(behaviour, "tell")
-        row["streak"] = 0
+        # You said keep asking, so the offer is not made again after just a few more yeses.
+        row["streak"] = ACCEPTS_BEFORE_OFFER - ACCEPTS_AFTER_NO
         self._save()
         return "OK, it will keep asking."
 

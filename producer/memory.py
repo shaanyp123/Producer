@@ -222,6 +222,22 @@ class Memory:
             used += len(line)
         return "\n".join(lines)
 
+    def fix_speech(self, text: str) -> str:
+        """Put right what the speech-to-text is known to mishear, before anything acts on the words.
+
+        Uses only the "heard X, meant Y" pairs in "Your words" that are switched on.
+        Whole words only, longest phrase first, whatever the capitals. Free, instant,
+        and it works with no internet.
+        """
+        pairs = sorted(
+            ((i["heard"], i["meant"]) for i in self.active(("word",)) if i.get("heard") and i.get("meant")),
+            key=lambda pair: -len(pair[0]),
+        )
+        for heard, meant in pairs:
+            pattern = r"(?<![\w'])" + r"\s+".join(re.escape(part) for part in heard.split()) + r"(?![\w'])"
+            text = re.sub(pattern, lambda _: meant, text, flags=re.IGNORECASE)
+        return text
+
     def speech_words(self) -> list[str]:
         """The right spellings of words the speech-to-text has got wrong before."""
         return [i["meant"] for i in self.active(("word",)) if i.get("meant")][:25]

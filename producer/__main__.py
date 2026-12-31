@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import webbrowser
@@ -11,6 +12,7 @@ import uvicorn
 
 from .config import Config
 from .core import Core
+from . import logs
 from .library import Library
 from .obs import ObsClient
 from .server import create_app
@@ -32,6 +34,16 @@ def main() -> None:
     env_path = ROOT / ".env"
     load_env(env_path)
     port = env_int("PRODUCER_PORT", 4747)
+    if logs.already_running(port):
+        # A second copy can't share the address, and two copies would fight over the microphone and OBS.
+        print()
+        print("  PRODUCER is already running in another window.")
+        print(f"  Use that one: http://127.0.0.1:{port}/panel")
+        print("  If you can't find its window, restart your PC or end 'python' in Task Manager, then try again.")
+        print()
+        raise SystemExit(0)
+    log_file = logs.start(ROOT / "data" / "logs")
+    logging.getLogger("producer").info("Producer started")
     store = Store(ROOT / "data" / "state.json", Library(ROOT / "data" / "widgets"))
     store.add_log("Producer started", source="system")
     obs = ObsClient(
@@ -48,6 +60,7 @@ def main() -> None:
 
     updater = Updater(ROOT, restart, not_now)
     app = create_app(Core(store, obs), port, env_path, Config(ROOT / "data" / "config.json"), updater=updater)
+    app.state.log_file = log_file
 
     base = f"http://127.0.0.1:{port}"
     print()

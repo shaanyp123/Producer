@@ -183,6 +183,20 @@ def test_three_yeses_in_a_row_offers_to_raise_and_never_to_silent(tmp_path):
     assert again.level("demo") == "tell" and not again.view()["behaviours"][0]["offer_raise"]
 
 
+def test_keep_asking_means_the_offer_does_not_come_straight_back():
+    a = Autonomy()
+    a.register("demo", "Demo", "A test behaviour")
+    for _ in range(3):
+        a.record("demo", True)
+    assert a.view()["behaviours"][0]["offer_raise"]
+    assert a.answer_offer("demo", False) == "OK, it will keep asking."
+    for _ in range(9):
+        a.record("demo", True)
+    assert not a.view()["behaviours"][0]["offer_raise"] and a.level("demo") == "suggest"   # nine more yeses: still not offered
+    a.record("demo", True)
+    assert a.view()["behaviours"][0]["offer_raise"]                                         # the tenth: offered again
+
+
 def test_nothing_automatic_can_start_or_stop_the_stream():
     core = Core(Store(), ObsClient(port=1))
     core.obs.connected = True
@@ -352,3 +366,21 @@ def test_other_websites_cannot_touch_memory_or_levels(tmp_path):
     assert c.post("/api/memory", json={"op": "wipe"}, headers=evil).status_code == 403
     assert c.post("/api/autonomy", json={"op": "level", "id": "learn.words", "level": "silent"}, headers=evil).status_code == 403
     assert parts["autonomy"].level("learn.words") == "suggest"
+
+
+def test_known_mishearings_are_put_right_before_anything_acts_on_the_words():
+    m = Memory()
+    m.add("word", "“def counter” means the deaths counter", "test", heard="def counter", meant="deaths counter")
+    m.add("word", "“hire” means higher", "test", heard="hire", meant="higher")
+    m.add("word", "“be are be” means BRB", "test", heard="be  are be", meant="BRB")
+    assert m.fix_speech("add one to the Def Counter") == "add one to the deaths counter"       # whatever the capitals
+    assert m.fix_speech("move it hire, hire!") == "move it higher, higher!"
+    assert m.fix_speech("switch to be are  be") == "switch to BRB"                              # however it is spaced
+    assert m.fix_speech("the hired gun, and Shire") == "the hired gun, and Shire"              # whole words only
+    assert m.fix_speech("nothing to fix here") == "nothing to fix here"
+    waiting = m.add("word", "“row shan” means Roshan", "test", suggested=True, heard="row shan", meant="Roshan")
+    assert m.fix_speech("row shan is up") == "row shan is up"                                   # not until you've kept it
+    m.keep(waiting["id"])
+    assert m.fix_speech("row shan is up") == "Roshan is up"
+    m.add("word", "odd one", "test", heard="a.b (c", meant="x\\1")                              # nothing in a pair can break the matching
+    assert m.fix_speech("say a.b (c now") == "say x\\1 now"

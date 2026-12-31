@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import time
 from typing import Any
@@ -30,6 +31,8 @@ from .core import Core
 from .picture import Thumbnail, biggest_change
 from .privacy import Privacy
 from .state import SLOTS, ActionError
+
+log = logging.getLogger("producer.watching")
 
 MODES = ("off", "ask", "always")   # never look | look when a request is made | watch all the time
 INTERVALS = (5, 8, 15, 30)
@@ -140,7 +143,8 @@ class Watcher:
                 try:
                     await self.tick()
                 except Exception:
-                    pass  # one bad look must never stop the watching, or anything else
+                    # One bad look must never stop the watching, or anything else. It is written down, though.
+                    log.warning("A look at the stream failed", exc_info=True)
 
     def _layout(self) -> str:
         """The scene and where every widget is. When this changes, the watcher looks even if the picture seems the same."""

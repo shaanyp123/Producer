@@ -25,7 +25,7 @@ Limits to know about:
 
 "Tested" means it was run in this session. "Read" means the code was read and the fault is visible, but it was not reproduced.
 
-**Status, 30 December 2026:** faults 1 to 8 are fixed, each with a test. Fault 5 is fixed by rule, not by reading: pictures of scenes that show a window or screen are not sent unless the owner allows that scene, and a marker on the control panel is recognised exactly. Fault 3 is fixed in the code but still needs a real multi-part request on the owner's PC to confirm it was the cause. Faults 9 to 14 are open.
+**Status, 30 December 2026:** faults 1 to 8 are fixed, each with a test. Fault 5 is fixed by rule, not by reading: pictures of scenes that show a window or screen are not sent unless the owner allows that scene, and a marker on the control panel is recognised exactly. Fault 3 is fixed in the code but still needs a real multi-part request on the owner's PC to confirm it was the cause. Faults 10 and 14 are fixed too (learned mishearings are replaced directly; a log file, a report button and a second-copy check). Still open: 9 (verified updates with rollback) and 13 (exact pins), both of which change how Producer installs and updates and so need the owner's PC in the loop; 11 (telling when a learned item is wrong); and the demotion half of 12, which belongs with the rule-based automatic behaviours.
 
 | # | Fault | How we know | Size of fix |
 |---|---|---|---|

@@ -26,6 +26,8 @@ from .config import Config
 SAMPLE_RATE = 16000
 PRE_ROLL_SECONDS = 0.3
 MIN_SECONDS = 0.35
+log = logging.getLogger("producer.voice")
+
 MAX_SECONDS = 90  # the longest one request can be while the key is held
 MOUSE_BUTTONS = ("x1", "x2", "middle")
 SENTENCE_GAP = 0.8   # seconds of quiet that end a sentence in background listening
@@ -215,6 +217,7 @@ class Voice:
             self._listeners_started = time.monotonic()
             self.hotkeys_problem = None
         except Exception:
+            log.warning("The key listener would not start", exc_info=True)
             self.hotkeys_problem = "Hotkeys aren't available on this computer."
 
     def _watch_talk_key(self) -> None:
@@ -266,6 +269,7 @@ class Voice:
 
             self._np, self._sd = np, sd
         except Exception:
+            log.warning("The microphone parts would not load", exc_info=True)
             self.mic_problem = "The microphone parts didn't install. Run start.bat again with internet."
             return
         self.open_microphone(self.config["microphone"])
@@ -301,6 +305,7 @@ class Voice:
             self.microphone = name or "Windows default microphone"
             self.mic_problem = None
         except Exception:
+            log.warning("The microphone would not open", exc_info=True)
             self.microphone = None
             self.mic_problem = "Can't open the microphone. Check it is plugged in, then pick it below."
 
@@ -336,6 +341,7 @@ class Voice:
                 self._model = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=min(6, cores))
             self.model_problem = None
         except Exception:
+            log.warning("The speech model would not load", exc_info=True)
             self.model_problem = "The speech model couldn't load. Check your internet and restart Producer."
 
     # ---- microphone ---------------------------------------------------------
@@ -443,6 +449,7 @@ class Voice:
         try:
             text = await self.loop.run_in_executor(None, self.transcribe, audio)
         except Exception:
+            log.warning("Turning speech into text failed", exc_info=True)   # the error only; never what was said
             text = ""
         self.state = "idle"
         await self.on_change()

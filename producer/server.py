@@ -29,6 +29,7 @@ from .memory import KINDS, Memory, MemoryError
 from .settings import save_env_value
 from .state import ActionError
 from .updater import UpdateError, Updater
+from . import diagnostics, logs
 from .privacy import RULES, Privacy
 from .vision import INTERVALS, MODES, Watcher
 from .voice import Voice
@@ -144,7 +145,8 @@ def create_app(
             store.add_log("Didn't catch that. Hold the key, speak, then let go.", source="voice")
             await hub.broadcast()
             return
-        await brain.handle(text, source="voice")
+        # What it is known to mishear is put right here, on this PC, before anything acts on the words.
+        await brain.handle(memory.fix_speech(text), source="voice")
 
     async def key_action(action: dict[str, Any]) -> None:
         """A counter key was pressed. Works with no internet."""
@@ -161,7 +163,10 @@ def create_app(
         return "Stream producer commands. " + ", ".join(names[:45]) + (". " + notes if notes else "")
 
     config = config or Config()
-    voice = Voice(config, heard, key_action, hub.broadcast, speech_hints, brain.overheard)
+    async def overheard(text: str) -> None:
+        await brain.overheard(memory.fix_speech(text))
+
+    voice = Voice(config, heard, key_action, hub.broadcast, speech_hints, overheard)
     hub.voice = voice
     core.panel_extras["voice"] = voice.view
     brain.needs_approval = lambda: bool(config["approve_new_widgets"])
@@ -584,6 +589,16 @@ def create_app(
             raise ActionError("That request was not understood.")
         except (ActionError, UpdateError) as err:
             return refused(err)
+
+    @app.post("/api/diagnostics")
+    async def diagnostics_report(request: Request):
+        """A report to copy when something isn't working. Shown to you; never sent anywhere by Producer."""
+        text = diagnostics.report(
+            core.panel_view(),
+            logs.tail(getattr(app.state, "log_file", None)),
+            updater.view() if updater is not None else None,
+        )
+        return {"text": text}
 
     async def serve_socket(ws: WebSocket, group: set[WebSocket], view) -> None:
         if not is_local(ws.headers, must_say_where_from=True):

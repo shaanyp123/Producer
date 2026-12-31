@@ -80,6 +80,7 @@ The Activity list shows what it heard and what it did. You can ask for several t
 **Good to know**
 
 - Your voice is turned into text on your PC. Only the text is sent to Claude, along with the names of your widgets, scenes and sources. Audio is never saved or sent.
+- Words Producer has learned it mishears (under **What Producer has learned → Your words**) are put right on your PC before anything acts on them, so they work even with no internet.
 - The microphone is only kept while the talk key is held. If holding a key doesn't suit you or your key misbehaves, switch to **Tap to start, tap again to finish** next to the talk key. The line under it shows how long it last listened and why it stopped. Windows can sometimes stop telling a program about a key without warning, so Producer also checks the talk key directly many times a second: if a press or release was never reported, it still notices, and the line says so. You can pause to think while holding it; one request can be up to 90 seconds.
 - Trades are only what you tell it. It never connects to a brokerage. Percent is shown by default; say "show dollars on the trades" to add dollars.
 - Each counter has a **Set +1 key** button. That key adds one instantly and works with no internet.
@@ -270,6 +271,15 @@ Producer downloads the new version, swaps it in, and starts itself again in the 
 2. Download the new ZIP, right-click it → Properties → tick **Unblock** → OK.
 3. Unzip it and copy everything inside over your existing Producer folder, choosing **Replace**.
 4. Double-click **start.bat**, then click **Update and restart** once so Producer knows which version it has.
+
+## If something isn't working
+
+At the bottom of the control panel, click **Make a report**, then **Copy it**, and paste it to whoever is helping you. It lists versions, what is connected, problems Producer has noticed, the last lines of the Activity list and the last lines of its log.
+
+- Keys, passwords and your notes are left out, and your Windows user name is replaced in file paths. People in your Discord call are counted, not named.
+- Nothing is sent anywhere. The report appears on your screen and you decide where it goes. Read it through before you paste it: the Activity lines include what you said to Producer.
+- Producer keeps a small log of warnings and errors in `data\logs\producer.log`, with the same things removed. It never holds what was said.
+- If you start Producer twice, the second window says it is already running and stops, instead of failing with a confusing message.
 
 ## Privacy and safety
 

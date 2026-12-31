@@ -994,6 +994,28 @@
     post("/api/option", { name: "speech_model", value: $("speech-model").value })
   );
   $("vision-mode").addEventListener("change", () => post("/api/option", { name: "vision", value: $("vision-mode").value }));
+  $("diagnostics").addEventListener("click", async () => {
+    try {
+      const response = await fetch("/api/diagnostics", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const box = $("diagnostics-text");
+      box.value = (await response.json()).text || "";
+      box.hidden = false;
+      $("diagnostics-copy").hidden = false;
+    } catch (err) {
+      showError("Producer is not running. Start it again with start.bat.");
+    }
+  });
+  $("diagnostics-copy").addEventListener("click", async () => {
+    const box = $("diagnostics-text");
+    box.select();
+    try {
+      await navigator.clipboard.writeText(box.value);
+    } catch (err) {
+      document.execCommand("copy"); // an OBS dock may not allow the newer way
+    }
+    $("diagnostics-copy").textContent = "Copied";
+    setTimeout(() => ($("diagnostics-copy").textContent = "Copy it"), 2000);
+  });
   $("privacy-rule").addEventListener("change", () =>
     post("/api/option", { name: "scene_pictures", scene: $("privacy-rule").dataset.scene, value: $("privacy-rule").value }));
   $("vision-seconds").addEventListener("change", () =>
