@@ -29,6 +29,7 @@ from .memory import KINDS, Memory, MemoryError
 from .settings import save_env_value
 from .state import ActionError
 from .updater import UpdateError, Updater
+from .privacy import RULES, Privacy
 from .vision import INTERVALS, MODES, Watcher
 from .voice import Voice
 
@@ -177,7 +178,9 @@ def create_app(
         "notes": str(config["notes"]),
     }
 
-    watcher = Watcher(core, brain, config)
+    privacy = Privacy(core, config)
+    watcher = Watcher(core, brain, config, privacy)
+    core.panel_extras["privacy"] = privacy.view
     brain.look = watcher.look
     brain.screen_note = watcher.screen_note
     core.panel_extras["vision"] = watcher.view
@@ -429,6 +432,9 @@ def create_app(
                 watcher.problem = None
             elif name == "vision_seconds" and value in INTERVALS:
                 config.set(name, value)
+            elif name == "scene_pictures" and value in RULES and body.get("scene") in core.obs.scenes:
+                # Whether pictures of one scene may be shown to Claude. Only this page can change it.
+                privacy.set_rule(body["scene"], value)
             elif name == "brain_model" and value in ("fast", "smart"):
                 config.set(name, value)
             elif name == "notes" and isinstance(value, str):

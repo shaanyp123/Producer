@@ -15,6 +15,7 @@ from test_brain import FakeClaude, design_reply, design_rig, reply, run, text, t
 def rig(*script, mode="always"):
     obs = ObsClient(port=1)
     obs.connected, obs.current_scene, obs.frame, obs.shots = True, "Gaming", 0, []
+    obs.screen_sources = []          # a scene with a game and a camera: nothing that shows a window or screen
 
     async def screenshot(width=960):
         obs.shots.append(width)

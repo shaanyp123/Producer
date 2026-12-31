@@ -21,6 +21,8 @@ from websockets.exceptions import ConnectionClosed
 EVENT_SUBSCRIPTIONS = 1 | 4 | 8 | 64 | 128
 AUTH_FAILED_CLOSE_CODE = 4009
 AUDIO_KIND_HINTS = ("wasapi", "coreaudio", "pulse", "alsa", "audio")
+# Kinds of source that show a window or a whole screen, and so could show anything that is on it.
+SCREEN_KIND_HINTS = ("window_capture", "monitor_capture", "display_capture", "screen_capture", "xshm", "xcomposite", "pipewire")
 RETRY_SECONDS = 3
 REQUEST_TIMEOUT = 5
 
@@ -58,6 +60,7 @@ class ObsClient:
         self.scenes: list[str] = []
         self.current_scene: str | None = None
         self.sources: list[dict[str, Any]] = []
+        self.screen_sources: list[str] | None = None   # what in the live scene shows a window or screen; None = couldn't tell
         self.audio: list[dict[str, Any]] = []
         self.recording = False
         self.streaming = False
@@ -238,13 +241,30 @@ class ObsClient:
             data = await self.request("GetSourceScreenshot", {
                 "sourceName": self.current_scene,
                 "imageFormat": "png",
-                "imageWidth": max(8, min(160, int(width))),
+                "imageWidth": max(8, min(480, int(width))),
             })
             image = str(data.get("imageData") or "")
             image = image.split(",", 1)[1] if image.startswith("data:") and "," in image else image
-            return base64.b64decode(image) if 50 < len(image) < 200_000 else None
+            return base64.b64decode(image) if 50 < len(image) < 1_500_000 else None
         except (ObsError, ValueError):
             return None
+
+    async def _screen_sources(self, scene: str, depth: int = 0, group: bool = False) -> list[str]:
+        """The names of everything in a scene that shows a window or a whole screen, looking inside scenes within it."""
+        found: list[str] = []
+        items = await self.request("GetGroupSceneItemList" if group else "GetSceneItemList", {"sceneName": scene})
+        for item in items.get("sceneItems", []):
+            if not item.get("sceneItemEnabled"):
+                continue                     # switched off, so it isn't in the picture
+            kind = str(item.get("inputKind") or "").lower()
+            name = str(item.get("sourceName") or "")
+            if any(hint in kind for hint in SCREEN_KIND_HINTS):
+                found.append(name)
+            elif item.get("isGroup") or item.get("sourceType") == "OBS_SOURCE_TYPE_SCENE":
+                if depth >= 4:
+                    raise ObsError("Scenes inside scenes go too deep to check.")
+                found += await self._screen_sources(name, depth + 1, bool(item.get("isGroup")))
+        return list(dict.fromkeys(found))
 
     async def refresh(self) -> None:
         """Re-read everything the control panel shows."""
@@ -254,7 +274,12 @@ class ObsClient:
         self.current_scene = scene_list.get("currentProgramSceneName")
 
         self.sources = []
+        self.screen_sources = None
         if self.current_scene:
+            try:
+                self.screen_sources = await self._screen_sources(self.current_scene)
+            except ObsError:
+                self.screen_sources = None   # couldn't tell, so no picture of this scene is shown to Claude
             items = await self.request("GetSceneItemList", {"sceneName": self.current_scene})
             self.sources = [
                 {

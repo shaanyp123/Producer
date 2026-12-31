@@ -7,6 +7,9 @@
 <link rel="stylesheet" href="/static/panel.css">
 </head>
 <body>
+<!-- A strip of blocks in a fixed order of colours. If a picture of the stream ever contains it, Producer knows
+     this page is on stream: it warns you and sends no picture to Claude. The order is also in producer/picture.py. -->
+<div id="panel-marker" aria-hidden="true"><i class="g"></i><i class="r"></i><i class="w"></i><i class="r"></i><i class="g"></i><i class="w"></i><i class="g"></i><i class="r"></i><i class="w"></i><i class="g"></i><i class="w"></i><i class="r"></i><i class="g"></i><i class="w"></i><i class="r"></i><i class="w"></i><i class="g"></i><i class="r"></i></div>
 <header>
   <h1>PRODUCER</h1>
   <span id="status" class="status off">Connecting…</span>
@@ -16,6 +19,8 @@
 </header>
 
 <p id="error" class="error" role="alert" hidden></p>
+
+<p id="panel-on-stream" class="privacy-warning" role="alert" hidden>⚠ This control panel is showing on your stream. Switch scene or hide the window. No pictures are being sent to Claude while it is.</p>
 
 <section id="confirm" class="confirm" role="alertdialog" aria-labelledby="confirm-label" hidden>
   <strong id="confirm-label"></strong>
@@ -86,6 +91,14 @@
       <label for="vision-seconds">a look every</label>
       <select id="vision-seconds"></select></p>
     <p id="vision-note" class="hint"></p>
+    <p id="privacy-note" class="hint"></p>
+    <p class="setting" id="privacy-row" hidden>
+      <label for="privacy-rule">Pictures of this scene</label>
+      <select id="privacy-rule">
+        <option value="auto">Decide by what the scene shows</option>
+        <option value="allow">Fine to send</option>
+        <option value="block">Never send</option>
+      </select></p>
     <label for="notes">Notes for Producer <span class="hint">(names you use, people, tickers, how you like things done)</span></label>
     <textarea id="notes" rows="5" maxlength="2000" placeholder="e.g. &quot;The board&quot; means the trades widget. My friends are Dave and Sam. I mostly trade NVDA, SPY and TSLA. Put new counters top right."></textarea>
     <div class="row"><button id="notes-save" class="btn" type="button">Save notes</button></div>

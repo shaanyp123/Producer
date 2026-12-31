@@ -17,7 +17,7 @@ import zlib
 
 TILES_ACROSS = 8
 TILES_DOWN = 6
-MAX_PIXELS = 200 * 200   # this is only ever used on a tiny copy
+MAX_PIXELS = 480 * 320   # this is only ever used on a small copy
 
 _CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}   # PNG colour type -> values per pixel
 
@@ -25,8 +25,9 @@ _CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}   # PNG colour type -> values per pixel
 class Thumbnail:
     """A tiny grey copy of a picture: brightness 0 to 255 for each pixel."""
 
-    def __init__(self, width: int, height: int, grey: bytes) -> None:
+    def __init__(self, width: int, height: int, grey: bytes, colour: bytes | None = None) -> None:
         self.width, self.height, self.grey = width, height, grey
+        self.colour = colour     # red, green, blue for each pixel, when the picture had colour
 
 
 def read_png(data: bytes) -> Thumbnail | None:
@@ -56,6 +57,7 @@ def read_png(data: bytes) -> Thumbnail | None:
         if len(raw) != height * (row_bytes + 1):
             return None
         grey = bytearray(width * height)
+        colour = bytearray(width * height * 3) if channels >= 3 else None
         previous = bytearray(row_bytes)
         for y in range(height):
             start = y * (row_bytes + 1)
@@ -81,14 +83,17 @@ def read_png(data: bytes) -> Thumbnail | None:
                     row[i] = (row[i] + (left if a <= b and a <= c else up if b <= c else corner)) & 255
             elif style != 0:
                 return None
-            for x in range(width):
-                i = x * channels
-                if channels >= 3:
-                    grey[y * width + x] = (row[i] * 77 + row[i + 1] * 150 + row[i + 2] * 29) >> 8
-                else:
-                    grey[y * width + x] = row[i]
+            if colour is not None:
+                red, green, blue = row[0::channels], row[1::channels], row[2::channels]
+                start = y * width * 3
+                colour[start:start + width * 3:3] = red
+                colour[start + 1:start + width * 3:3] = green
+                colour[start + 2:start + width * 3:3] = blue
+                grey[y * width:(y + 1) * width] = bytes((r * 77 + g * 150 + b * 29) >> 8 for r, g, b in zip(red, green, blue))
+            else:
+                grey[y * width:(y + 1) * width] = row[0::channels]
             previous = row
-        return Thumbnail(width, height, bytes(grey))
+        return Thumbnail(width, height, bytes(grey), bytes(colour) if colour is not None else None)
     except (struct.error, zlib.error, IndexError, ValueError):
         return None
 
@@ -115,3 +120,59 @@ def biggest_change(before: Thumbnail | None, after: Thumbnail | None) -> float:
             totals[tile] += abs(a[offset + x] - b[offset + x])
             counts[tile] += 1
     return max(total / count for total, count in zip(totals, counts) if count)
+
+
+# ---- the control panel's marker ---------------------------------------------
+#
+# The control panel carries a thin strip of coloured blocks along its top edge,
+# in a fixed order. Producer made that page, so spotting it in a picture of the
+# stream is a matter of finding that exact order of colours in one row. No
+# reading and no guessing: it either is there or it is not.
+
+PANEL_MARKER = "GRWRGWGRWGWRGWRWGR"   # green, red, white blocks of equal width; the same list is in web/panel.html
+MARKER_RUN = 6                   # this many blocks in a row, in the right order, is the panel and nothing else
+
+
+def _block_colour(red: int, green: int, blue: int) -> str:
+    if green >= 90 and green * 2 >= red * 3 and green * 2 >= blue * 3:
+        return "G"
+    if red >= 90 and red * 5 >= green * 9 and red * 5 >= blue * 9:
+        return "R"
+    if min(red, green, blue) >= 110 and max(red, green, blue) - min(red, green, blue) <= 40:
+        return "W"
+    return "."
+
+
+def shows_panel_marker(picture: Thumbnail | None) -> bool:
+    """True if the control panel's strip of coloured blocks is in this picture."""
+    if picture is None or picture.colour is None:
+        return False
+    width, data = picture.width, picture.colour
+    for y in range(picture.height):
+        row = data[y * width * 3:(y + 1) * width * 3]
+        runs: list[list] = []            # [colour, how many pixels]
+        for x in range(width):
+            kind = _block_colour(row[x * 3], row[x * 3 + 1], row[x * 3 + 2])
+            if runs and runs[-1][0] == kind:
+                runs[-1][1] += 1
+            else:
+                runs.append([kind, 1])
+        # Where two blocks meet, a shrunken picture has a pixel or two of mixed colour. Skip those.
+        blocks: list[list] = []
+        for kind, length in runs:
+            if kind == "." and length <= 2:
+                continue
+            if blocks and blocks[-1][0] == kind and kind != ".":
+                blocks[-1][1] += length
+            else:
+                blocks.append([kind, length])
+        letters = "".join(kind for kind, _ in blocks)
+        for start in range(len(PANEL_MARKER) - MARKER_RUN + 1):
+            wanted = PANEL_MARKER[start:start + MARKER_RUN]
+            at = letters.find(wanted)
+            while at != -1:
+                sizes = [length for _, length in blocks[at:at + MARKER_RUN]]
+                if min(sizes) >= 2 and max(sizes) <= min(sizes) * 2 + 2:    # blocks of the same width
+                    return True
+                at = letters.find(wanted, at + 1)
+    return False

@@ -39,6 +39,42 @@ const leakServer = http.createServer((q, r) => { hits.push(q.url.split("?")[0]);
     });
     await panel.waitForTimeout(500);
     out.evilFormCreated = await panel.evaluate(() => document.body.innerText.includes("EVILFORM"));
+    // The control panel as it could end up on stream: full screen, as a window in a corner, as a narrow OBS dock,
+    // scrolled down, and half off the edge. Each is shrunk to the small copy Producer checks, two different ways.
+    const stage = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+    const shots = {};
+    async function shrink(name, html) {
+      await stage.setContent('<body style="margin:0;background:#1b2a3a;overflow:hidden">' + html + "</body>");
+      await stage.waitForTimeout(700);
+      const full = (await stage.screenshot({ type: "png" })).toString("base64");
+      for (const smooth of [true, false]) {
+        shots[name + (smooth ? " (smooth)" : " (rough)")] = await stage.evaluate(async ([data, smooth]) => {
+          const image = new Image(); image.src = "data:image/png;base64," + data; await image.decode();
+          const canvas = document.createElement("canvas"); canvas.width = 320; canvas.height = 180;
+          const pen = canvas.getContext("2d"); pen.imageSmoothingEnabled = smooth; pen.imageSmoothingQuality = "low";
+          pen.drawImage(image, 0, 0, 320, 180);
+          return canvas.toDataURL("image/png").split(",")[1];
+        }, [full, smooth]);
+      }
+    }
+    const frame = (style) => '<iframe src="http://127.0.0.1:4747/panel" style="border:0;position:absolute;' + style + '"></iframe>';
+    await stage.goto("http://127.0.0.1:4747/panel"); // same origin, so the panel may be framed for this test only if allowed
+    out.markerShots = shots;
+    const panelShot = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+    await panelShot.goto("http://127.0.0.1:4747/panel"); await panelShot.waitForTimeout(800);
+    const asImage = async (w, h, scroll) => { await panelShot.setViewportSize({ width: w, height: h }); await panelShot.evaluate((y) => scrollTo(0, y), scroll); await panelShot.waitForTimeout(300); return (await panelShot.screenshot({ type: "png" })).toString("base64"); };
+    const img = (data, style) => '<img src="data:image/png;base64,' + data + '" style="position:absolute;' + style + '">';
+    await shrink("panel full screen", img(await asImage(1920, 1080, 0), "left:0;top:0"));
+    await shrink("panel as a window in the corner", img(await asImage(900, 700, 0), "right:40px;bottom:30px"));
+    await shrink("panel as a narrow dock", img(await asImage(420, 900, 0), "left:0;top:90px"));
+    await shrink("panel scrolled down", img(await asImage(900, 700, 900), "left:300px;top:200px"));
+    await shrink("panel half off the right edge", img(await asImage(900, 700, 0), "left:1500px;top:100px"));
+    await shrink("panel shrunk to two thirds", img(await asImage(1200, 800, 0), "left:100px;top:100px;width:800px"));
+    // Things that are not the panel: the overlay with its widgets, and a busy colourful page.
+    const overlayShot = (await overlay.screenshot({ type: "png" })).toString("base64");
+    await shrink("NOT overlay with widgets", img(overlayShot, "left:0;top:0"));
+    let bars = ""; for (let i = 0; i < 60; i++) bars += '<div style="position:absolute;left:' + (i * 32) + 'px;top:' + (i % 9) * 120 + 'px;width:' + (20 + (i * 37) % 90) + 'px;height:60px;background:' + ["#39ff6a", "#ff3b4e", "#f2fff5", "#2b6", "#d22", "#eee", "#fc0", "#08f"][i % 8] + '"></div>';
+    await shrink("NOT a busy page of green, red and white bars", bars);
   } catch (e) { out.error = e.message; }
   out.requestsThatReachedOutside = hits.filter(h => h !== "/evilpage");
   console.log(JSON.stringify(out)); if (out.error) console.error(log.slice(-800));

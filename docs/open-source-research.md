@@ -25,7 +25,7 @@ Limits to know about:
 
 "Tested" means it was run in this session. "Read" means the code was read and the fault is visible, but it was not reproduced.
 
-**Status, 30 December 2026:** faults 1, 2, 3, 4, 6, 7 and 8 are fixed, each with a test. Fault 3 is fixed in the code but still needs a real multi-part request on the owner's PC to confirm it was the cause. Faults 5 and 9 to 14 are open.
+**Status, 30 December 2026:** faults 1 to 8 are fixed, each with a test. Fault 5 is fixed by rule, not by reading: pictures of scenes that show a window or screen are not sent unless the owner allows that scene, and a marker on the control panel is recognised exactly. Fault 3 is fixed in the code but still needs a real multi-part request on the owner's PC to confirm it was the cause. Faults 9 to 14 are open.
 
 | # | Fault | How we know | Size of fix |
 |---|---|---|---|

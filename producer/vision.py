@@ -27,7 +27,8 @@ import anthropic
 from .brain import FAST_MODEL, Brain
 from .config import Config
 from .core import Core
-from .picture import Thumbnail, biggest_change, read_png
+from .picture import Thumbnail, biggest_change
+from .privacy import Privacy
 from .state import SLOTS, ActionError
 
 MODES = ("off", "ask", "always")   # never look | look when a request is made | watch all the time
@@ -91,10 +92,11 @@ def image_block(data: str) -> dict[str, Any]:
 
 
 class Watcher:
-    def __init__(self, core: Core, brain: Brain, config: Config) -> None:
+    def __init__(self, core: Core, brain: Brain, config: Config, privacy: Privacy | None = None) -> None:
         self.core = core
         self.brain = brain
         self.config = config
+        self.privacy = privacy or Privacy(core, config)   # every picture for Claude passes this first
         self.note = ""            # what the stream showed at the last look
         self.note_at = 0.0
         self.looks = 0
@@ -125,7 +127,7 @@ class Watcher:
         """A picture of the stream right now, or None if seeing is off or OBS isn't connected."""
         if self.mode == "off":
             return None
-        return await self.core.obs.screenshot(width)
+        return await self.privacy.picture(width)
 
     def screen_note(self) -> str:
         return self.note if self.note and time.time() - self.note_at < 120 else ""
@@ -164,9 +166,10 @@ class Watcher:
         # don't count. A still picture (BRB, a paused game, a desktop nobody is touching)
         # is not sent again until something changes, a widget or scene changes, or five
         # minutes pass.
-        tiny = await self.core.obs.thumbnail()
-        thumb = read_png(tiny) if tiny else None
+        thumb = await self.privacy.glance()
         layout = self._layout()
+        if not await self.privacy.may_send(thumb):
+            return   # a scene that shows a window or screen, or the control panel is on stream: nothing is sent
         if (thumb is not None and layout == self._last_layout and now - self._last_look < LOOK_ANYWAY
                 and biggest_change(self._last_thumb, thumb) < SAME_PICTURE):
             self.skipped += 1

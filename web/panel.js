@@ -516,6 +516,20 @@
     });
   }
 
+  function renderPrivacy(privacy) {
+    $("panel-on-stream").hidden = !privacy.panel_on_stream;
+    $("privacy-row").hidden = !privacy.scene;
+    if (document.activeElement !== $("privacy-rule")) $("privacy-rule").value = privacy.rule;
+    $("privacy-rule").dataset.scene = privacy.scene || "";
+    $("privacy-note").textContent = privacy.reason
+      ? "Not sending pictures right now: " + privacy.reason + " Producer still works; it just can't see behind its widgets here." +
+        (privacy.rule === "auto" ? " If this scene never shows anything private, choose “Fine to send” below." : "")
+      : privacy.scene
+        ? "Pictures of “" + privacy.scene + "” may be sent." +
+          (privacy.held_back ? " " + privacy.held_back + " pictures have been held back since Producer started." : "")
+        : "";
+  }
+
   function renderVision(vision) {
     const every = $("vision-seconds");
     if (every.options.length !== vision.intervals.length) {
@@ -903,6 +917,7 @@
     renderSaved(state.saved || []);
     renderSettings(state.options || {}, state.update);
     if (state.vision) renderVision(state.vision);
+    if (state.privacy) renderPrivacy(state.privacy);
     if (state.discord) renderDiscord(state.discord);
     renderLog(state.log);
     $("undo").disabled = !state.undo;
@@ -979,6 +994,8 @@
     post("/api/option", { name: "speech_model", value: $("speech-model").value })
   );
   $("vision-mode").addEventListener("change", () => post("/api/option", { name: "vision", value: $("vision-mode").value }));
+  $("privacy-rule").addEventListener("change", () =>
+    post("/api/option", { name: "scene_pictures", scene: $("privacy-rule").dataset.scene, value: $("privacy-rule").value }));
   $("vision-seconds").addEventListener("change", () =>
     post("/api/option", { name: "vision_seconds", value: Number($("vision-seconds").value) })
   );

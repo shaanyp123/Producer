@@ -21,6 +21,7 @@ DEFAULTS: dict[str, Any] = {
     "notes": "",                # the streamer's own standing notes for Producer, typed in the control panel
     "vision": "always",      # seeing the stream: off | ask (with each request) | always (keeps watching)
     "vision_seconds": 8,     # how often it looks when watching all the time
+    "private_scenes": {},    # scene name -> "allow" or "block": whether pictures of it may be shown to Claude (unset = decide by what it shows)
     "approve_new_widgets": False,  # newly designed widgets wait for a click in the panel before going live
 }
 

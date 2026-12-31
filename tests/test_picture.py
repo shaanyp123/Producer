@@ -58,7 +58,7 @@ def test_every_way_a_png_stores_a_row_is_read_back_the_same():
 def test_anything_that_is_not_a_small_png_is_refused_not_guessed():
     assert read_png(b"") is None and read_png(b"not a picture") is None
     assert read_png(REAL_PNG[:200]) is None                            # cut off part way
-    assert read_png(make_png(300, 300, bytes(300 * 300 * 3))) is None  # far bigger than the tiny copy ever is
+    assert read_png(make_png(600, 400, bytes(600 * 400 * 3))) is None  # far bigger than the small copy ever is
 
 
 def test_grain_and_a_ticking_clock_are_the_same_picture_but_one_new_thing_is_not():

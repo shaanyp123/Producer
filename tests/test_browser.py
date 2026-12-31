@@ -28,3 +28,11 @@ def test_widgets_show_a_hostile_one_reaches_nothing_and_other_websites_are_refus
     assert not out["pwnedCreated"] and out["obsstudioInFrame"] == "undefined"
     # Another website cannot command Producer or listen to it.
     assert out["evil"]["ws"] == "refused" and not out["evilFormCreated"]
+    # The control panel's strip is spotted however the panel ends up on stream, and nothing else is mistaken for it.
+    import base64
+
+    from producer.picture import read_png, shows_panel_marker
+    assert len(out["markerShots"]) == 16
+    for name, data in out["markerShots"].items():
+        found = shows_panel_marker(read_png(base64.b64decode(data)))
+        assert found == (not name.startswith("NOT")), name

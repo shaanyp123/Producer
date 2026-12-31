@@ -214,3 +214,12 @@ table.spend th:first-child, table.spend td:first-child { text-align: left; }
 table.spend th { color: var(--dim); font-weight: 400; }
 table.spend tr.total td { font-weight: 900; color: var(--green); border-bottom: 0; }
 #spend-limit { width: 7em; }
+
+/* The strip Producer looks for to tell that this page is on stream. Always at the top, however far the page is scrolled. */
+#panel-marker { position: fixed; top: 0; left: 0; right: 0; height: 10px; display: flex; z-index: 50; }
+#panel-marker i { flex: 1 1 0; }
+#panel-marker .g { background: #39ff6a; }
+#panel-marker .r { background: #ff3b4e; }
+#panel-marker .w { background: #f2fff5; }
+body { padding-top: 22px; }
+.privacy-warning { border: 3px solid var(--red, #ff3b4e); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; font-weight: 800; }

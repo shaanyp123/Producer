@@ -161,6 +161,13 @@ Producer can see what OBS is sending out, which is the same picture your viewers
 - **Only when I ask for something**: one picture goes with each spoken or typed request, so "move it higher" or "it's covering the map" is judged by eye. A tiny fraction of a cent each.
 - **Off**: it never looks.
 
+**What it will not send.** Before any picture goes to Claude, two checks run on your PC. They cost nothing and need nothing installed.
+
+- **Scenes that show a window or a whole screen** (a Window Capture or Display Capture source) could have anything on them: an account page, a balance, a key. Pictures of those scenes are **not sent** unless you say that scene is fine. On such a scene the settings show why, and a menu, **Pictures of this scene**, lets you choose *Fine to send* or *Never send*. You can block any other scene the same way. Producer still works there; it knows where its own widgets are by measurement, it just can't see what is behind them.
+- **The control panel itself.** The strip of green, red and white blocks along the top of the control panel is a marker Producer can recognise exactly. If a picture of your stream ever contains it, the panel is on stream: a red warning appears, a line goes in the Activity list, and no picture is sent while it shows.
+
+Leave a scene on *Fine to send* only if nothing private is ever on it. Producer cannot yet read what is on a shared window, so for screen-share scenes the safe setting is the one it starts with.
+
 With seeing on, a newly designed or restyled widget is also checked on the stream once and corrected if it missed what you asked for (about 5 cents for the check, more if it redoes the widget). If approval is switched on, the check happens after you approve, and any correction waits for your approval too.
 
 Producer also measures exactly where each widget sits on the picture, so "flush against the left" lands on the edge in one go. Once you place a widget yourself, the watcher leaves it alone for 30 minutes.

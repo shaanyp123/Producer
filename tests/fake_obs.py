@@ -83,7 +83,9 @@ class FakeObs:
                 return False, "No source was found by that name.", []
             self.current = d["sceneName"]
             return True, None, [("CurrentProgramSceneChanged", {"sceneName": self.current})]
-        if kind == "GetSceneItemList":
+        if kind in ("GetSceneItemList", "GetGroupSceneItemList"):
+            if d["sceneName"] not in self.items:
+                return False, "No source was found by that name.", []
             return True, {"sceneItems": list(reversed(self.items[d["sceneName"]]))}, []
         if kind == "SetSceneItemEnabled":
             for item in self.items[d["sceneName"]]:
