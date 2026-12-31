@@ -196,6 +196,14 @@ TOOLS = [
     _tool("obs_set_source_visible", "Show or hide a source in the current OBS scene.", {"source": _S, "visible": _B}, ["source", "visible"]),
     _tool("obs_set_muted", "Mute or unmute an OBS audio input.", {"input": _S, "muted": _B}, ["input", "muted"]),
     _tool("obs_set_recording", "Start or stop OBS recording.", {"recording": _B}, ["recording"]),
+    _tool("clip_that", "Save what just happened as a video clip: OBS's replay buffer (the last couple of minutes) is written to a file. "
+          "Use for “clip that”, “save that”, “that was a moment”. Nothing changes on stream.",
+          {"note": {**_S, "description": "A few words on what the moment was, if they said. Optional."}}),
+    _tool("instant_replay", "Play the last few seconds again in a corner of the stream, for “replay that”, “show that again”, “replay the last 30 seconds”. "
+          "Or stop a replay that is showing.",
+          {"seconds": {**_N, "description": "How much to replay. Leave out if they didn't say; about 20 is used."},
+           "slow_motion": {**_B, "description": "Half speed."}, "stop": {**_B, "description": "True to stop a replay that is showing."}}),
+    _tool("obs_set_replay_buffer", "Start or stop OBS's replay buffer, which clips and replays are saved from. Only when asked.", {"running": _B}, ["running"]),
     _tool("obs_request_stream", "Ask the streamer to confirm going live or ending the stream. Nothing happens until they click Confirm in the control panel.", {"live": _B}, ["live"]),
     _tool("remember_note", "Save a short standing note for future requests, when the streamer asks you to remember something (a name they use, a preference).",
           {"text": _S}, ["text"]),
@@ -267,6 +275,12 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "obs.mute", "input": g("input"), "muted": g("muted")}
     if name == "obs_set_recording":
         return {"type": "obs.record", "active": g("recording")}
+    if name == "clip_that":
+        return {"type": "obs.clip", "note": g("note")}
+    if name == "instant_replay":
+        return {"type": "obs.replay_stop"} if g("stop") else {"type": "obs.replay", "seconds": g("seconds"), "slow": g("slow_motion")}
+    if name == "obs_set_replay_buffer":
+        return {"type": "obs.replay_buffer", "active": g("running")}
     if name == "obs_request_stream":
         return {"type": "obs.stream", "active": g("live")}
     if name == "undo":

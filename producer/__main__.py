@@ -59,7 +59,9 @@ def main() -> None:
         return "You're live. Update after the stream, because it restarts Producer." if obs.streaming else None
 
     updater = Updater(ROOT, restart, not_now)
-    app = create_app(Core(store, obs), port, env_path, Config(ROOT / "data" / "config.json"), updater=updater)
+    core = Core(store, obs)
+    core.clips.folder = ROOT / "data" / "replays"
+    app = create_app(core, port, env_path, Config(ROOT / "data" / "config.json"), updater=updater)
     app.state.log_file = log_file
 
     base = f"http://127.0.0.1:{port}"

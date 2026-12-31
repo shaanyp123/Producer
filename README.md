@@ -272,6 +272,17 @@ Producer downloads the new version, swaps it in, and starts itself again in the 
 3. Unzip it and copy everything inside over your existing Producer folder, choosing **Replace**.
 4. Double-click **start.bat**, then click **Update and restart** once so Producer knows which version it has.
 
+## Clips and instant replay
+
+Both use OBS's own **replay buffer**, which keeps the last couple of minutes in memory. Switch it on once in OBS (Settings → Output → Replay Buffer → Enable Replay Buffer) and click **Start Replay Buffer**, or say "start the replay buffer". Producer reads the buffer's length from OBS.
+
+- **"Clip that"** (or "save that", "clip that, triple kill") saves the buffer to a file in your OBS recordings folder, exactly as OBS's own Save Replay button does. If you are recording, the moment is also marked in the recording. Saying it twice within a few seconds makes one clip.
+- **"Replay that"**, **"replay the last 30 seconds"**, **"replay that in slow motion"** plays the last part again in the bottom-right corner of your stream, then hides it. **"Stop the replay"** hides it early. The first time, Producer adds a source called **Producer Replay** to the scene; move or resize it in OBS and it stays where you put it.
+- **The replay's sound goes to your stream only, never your speakers.** Producer sets the replay source's Audio Monitoring to off and checks it before every replay. If it is ever set to anything else, the replay is refused and you are told how to fix it.
+- A clip can't be un-saved, so clips and replays are not part of **Undo**.
+
+Viewers hear the replay's sound on top of the live sound. If you'd prefer silent replays, mute **Producer Replay** in OBS's mixer.
+
 ## Private warnings
 
 While you are streaming or recording, Producer watches a few things for you and tells you in a yellow **Heads up** box at the top of the control panel. Only you see it. Nothing appears on stream, nothing makes a sound, and nothing is changed in OBS. It is all worked out on your PC from what OBS already knows, so it costs nothing.

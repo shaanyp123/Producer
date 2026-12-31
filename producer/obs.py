@@ -70,6 +70,7 @@ class ObsClient:
         self._ws = None
         self._ids = itertools.count(1)
         self._waiting: dict[str, asyncio.Future] = {}
+        self._event_waiters: list[tuple[str, Any, asyncio.Future]] = []
         self._refresh_task: asyncio.Task | None = None
         self._retry_now = asyncio.Event()
 
@@ -176,7 +177,26 @@ class ObsClient:
                 if data.get("eventType") == "InputVolumeMeters":
                     self._meters(data.get("eventData"))     # many a second: read the numbers, re-read nothing
                 else:
+                    self._tell_waiters(data.get("eventType"), data.get("eventData"))
                     self._schedule_refresh()
+
+    def wait_for_event(self, name: str, matches: Callable[[dict[str, Any]], bool] | None = None) -> asyncio.Future:
+        """A future that completes with the details of the next OBS event of this name. Cancel it when done."""
+        future: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._event_waiters.append((name, matches, future))
+        return future
+
+    def _tell_waiters(self, name: Any, details: Any) -> None:
+        details = details if isinstance(details, dict) else {}
+        still_waiting = []
+        for wanted, matches, future in self._event_waiters:
+            if future.done():
+                continue
+            if wanted == name and (matches is None or matches(details)):
+                future.set_result(details)
+            else:
+                still_waiting.append((wanted, matches, future))
+        self._event_waiters = still_waiting
 
     def _meters(self, data: Any) -> None:
         """How loud each audio input is right now, as OBS hears it: 0 (silent) to 1 (full)."""

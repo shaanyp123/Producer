@@ -12,6 +12,7 @@ import secrets
 import time
 from typing import Any, Awaitable, Callable
 
+from .clips import ClipError, Clips
 from .obs import ObsClient, ObsError
 from .state import ActionError, Store
 
@@ -31,6 +32,7 @@ class Core:
     def __init__(self, store: Store, obs: ObsClient) -> None:
         self.store = store
         self.obs = obs
+        self.clips = Clips(obs)     # "clip that" and instant replay; the server tells it where to keep trimmed replays
         self.pending: dict[str, Any] | None = None
         self.broadcast: Callable[[], Awaitable[None]] | None = None
         # Extra sections for the control panel, e.g. {"brain": brain.view}.
@@ -105,6 +107,19 @@ class Core:
             return self._ask_to_confirm(bool(action.get("active")))
         if not obs.connected:
             raise ActionError("OBS is not connected.")
+        if kind in ("obs.clip", "obs.replay", "obs.replay_stop", "obs.replay_buffer"):
+            # Clips and replays. A saved file can't be un-saved, so these are not added to Undo
+            # (a replay that is showing is stopped with "stop the replay").
+            try:
+                if kind == "obs.clip":
+                    return await self.clips.clip(action.get("note") or "")
+                if kind == "obs.replay":
+                    return await self.clips.replay(action.get("seconds"), bool(action.get("slow")))
+                if kind == "obs.replay_stop":
+                    return await self.clips.stop_replay()
+                return await self.clips.set_buffer(bool(action.get("active")))
+            except ClipError as err:
+                raise ActionError(str(err)) from None
 
         if kind == "obs.scene":
             scene = _match(action.get("scene"), obs.scenes, "scene")

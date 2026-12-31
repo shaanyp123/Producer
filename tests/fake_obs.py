@@ -101,6 +101,7 @@ class FakeObs:
                 {"inputName": "Blue Yeti", "inputKind": "wasapi_input_capture"},
                 {"inputName": "Webcam", "inputKind": "dshow_input"},
                 {"inputName": "Producer Overlay", "inputKind": "browser_source"},
+                *({"inputName": name, "inputKind": "ffmpeg_source"} for name in getattr(self, "inputs", {})),
             ]}, []
         if kind == "GetInputMute":
             if d.get("inputName") not in self.mutes:
@@ -109,6 +110,60 @@ class FakeObs:
         if kind == "SetInputMute":
             self.mutes[d["inputName"]] = d["inputMuted"]
             return True, None, [("InputMuteStateChanged", dict(d))]
+        # ---- replay buffer, clips and the replay source ----
+        if kind == "GetReplayBufferStatus":
+            if getattr(self, "replay_buffer", "off") == "disabled":
+                return False, "Replay buffer is not available.", []
+            return True, {"outputActive": getattr(self, "replay_buffer", "off") == "on"}, []
+        if kind in ("StartReplayBuffer", "StopReplayBuffer"):
+            self.replay_buffer = "on" if kind == "StartReplayBuffer" else "off"
+            return True, None, []
+        if kind == "SaveReplayBuffer":
+            self.saves = getattr(self, "saves", 0) + 1
+            path = getattr(self, "replay_file", f"C:/Videos/Replay {self.saves}.mp4")
+            self.last_replay = path
+            return True, None, ([] if getattr(self, "silent_save", False) else [("ReplayBufferSaved", {"savedReplayPath": path})])
+        if kind == "GetLastReplayBufferReplay":
+            return True, {"savedReplayPath": getattr(self, "last_replay", "")}, []
+        if kind == "GetProfileParameter":
+            value = getattr(self, "profile", {}).get((d.get("parameterCategory"), d.get("parameterName")))
+            return True, {"parameterValue": value, "defaultParameterValue": None}, []
+        if kind == "CreateRecordChapter":
+            self.chapters = getattr(self, "chapters", []) + [d.get("chapterName")]
+            return (True, None, []) if self.recording else (False, "Not recording.", [])
+        if kind == "GetSceneItemId":
+            for item in self.items.get(d["sceneName"], []):
+                if item["sourceName"] == d["sourceName"]:
+                    return True, {"sceneItemId": item["sceneItemId"]}, []
+            return False, "No scene items were found.", []
+        if kind in ("CreateInput", "CreateSceneItem"):
+            name = d.get("inputName") or d.get("sourceName")
+            new_id = max(i["sceneItemId"] for i in self.items[d["sceneName"]]) + 1
+            self.items[d["sceneName"]].append({"sceneItemId": new_id, "sourceName": name, "sceneItemEnabled": bool(d.get("sceneItemEnabled", True)),
+                                               "inputKind": d.get("inputKind")})
+            if kind == "CreateInput":
+                self.inputs = getattr(self, "inputs", {})
+                self.inputs[name] = dict(d.get("inputSettings") or {})
+                self.monitor = getattr(self, "monitor", {})
+                self.monitor.setdefault(name, getattr(self, "new_monitor_type", "OBS_MONITORING_TYPE_NONE"))
+            return True, {"sceneItemId": new_id}, []
+        if kind == "SetInputSettings":
+            self.inputs = getattr(self, "inputs", {})
+            self.inputs.setdefault(d["inputName"], {}).update(d["inputSettings"])
+            return True, None, []
+        if kind == "SetInputAudioMonitorType":
+            if getattr(self, "monitor_locked", False):
+                return False, "Not supported.", []
+            self.monitor[d["inputName"]] = d["monitorType"]
+            return True, None, []
+        if kind == "GetInputAudioMonitorType":
+            return True, {"monitorType": getattr(self, "monitor", {}).get(d["inputName"])}, []
+        if kind == "GetVideoSettings":
+            return True, {"baseWidth": 1920, "baseHeight": 1080}, []
+        if kind == "SetSceneItemTransform":
+            self.transforms = getattr(self, "transforms", {})
+            self.transforms[d["sceneItemId"]] = d["sceneItemTransform"]
+            return True, None, []
         if kind == "GetRecordStatus":
             return True, {"outputActive": self.recording}, []
         if kind == "GetStreamStatus":
