@@ -516,6 +516,47 @@
     });
   }
 
+  function renderHelpers(helpers) {
+    $("heads-up").hidden = helpers.alerts.length === 0;
+    $("alerts").replaceChildren(...helpers.alerts.map((alert) => {
+      const row = document.createElement("div");
+      row.className = "alert";
+      const text = document.createElement("strong");
+      text.textContent = alert.text;
+      const fix = document.createElement("span");
+      fix.className = "hint";
+      fix.textContent = alert.fix;
+      const later = document.createElement("button");
+      later.className = "btn";
+      later.type = "button";
+      later.textContent = "Hide for 10 minutes";
+      later.addEventListener("click", () => post("/api/option", { name: "warning_snooze", value: alert.id }));
+      const never = document.createElement("button");
+      never.className = "btn";
+      never.type = "button";
+      never.textContent = "Never on this scene";
+      never.addEventListener("click", () => post("/api/option", { name: "warning_never_here", value: alert.id }));
+      row.append(text, fix, later, " ", never);
+      return row;
+    }));
+    const kinds = $("warning-kinds");
+    if (kinds.children.length !== helpers.kinds.length) {
+      kinds.replaceChildren(...helpers.kinds.map((kind) => {
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.dataset.kind = kind.id;
+        box.addEventListener("change", () => post("/api/option", { name: "warning", value: kind.id, on: box.checked }));
+        label.append(box, " " + kind.name);
+        return label;
+      }));
+    }
+    helpers.kinds.forEach((kind) => {
+      const box = kinds.querySelector('input[data-kind="' + kind.id + '"]');
+      if (box && document.activeElement !== box) box.checked = kind.on;
+    });
+  }
+
   function renderPrivacy(privacy) {
     $("panel-on-stream").hidden = !privacy.panel_on_stream;
     $("privacy-row").hidden = !privacy.scene;
@@ -918,6 +959,7 @@
     renderSettings(state.options || {}, state.update);
     if (state.vision) renderVision(state.vision);
     if (state.privacy) renderPrivacy(state.privacy);
+    if (state.helpers) renderHelpers(state.helpers);
     if (state.discord) renderDiscord(state.discord);
     renderLog(state.log);
     $("undo").disabled = !state.undo;

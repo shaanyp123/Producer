@@ -272,6 +272,16 @@ Producer downloads the new version, swaps it in, and starts itself again in the 
 3. Unzip it and copy everything inside over your existing Producer folder, choosing **Replace**.
 4. Double-click **start.bat**, then click **Update and restart** once so Producer knows which version it has.
 
+## Private warnings
+
+While you are streaming or recording, Producer watches a few things for you and tells you in a yellow **Heads up** box at the top of the control panel. Only you see it. Nothing appears on stream, nothing makes a sound, and nothing is changed in OBS. It is all worked out on your PC from what OBS already knows, so it costs nothing.
+
+- **You're talking while muted.** OBS still measures your microphone while it is muted. If you talk for a second or two with the mic muted in OBS, you are told. It goes away when you unmute or stop talking.
+- **Stream health.** If frames are being lost, it says which of three causes it is and what to try: your internet isn't keeping up, the video encoder is overloaded, or the game is leaving OBS too little of the graphics card. It also tells you if OBS has lost its connection to the streaming service, or the drive you record to is nearly full.
+- **Black picture.** If your stream shows a black picture for more than a few seconds.
+
+Each warning has two buttons: **Hide for 10 minutes**, and **Never on this scene** (for example, being muted on BRB on purpose). Switch a whole kind off under **Voice settings and cost → Private warnings**.
+
 ## If something isn't working
 
 At the bottom of the control panel, click **Make a report**, then **Copy it**, and paste it to whoever is helping you. It lists versions, what is connected, problems Producer has noticed, the last lines of the Activity list and the last lines of its log.

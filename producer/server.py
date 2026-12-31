@@ -30,6 +30,8 @@ from .settings import save_env_value
 from .state import ActionError
 from .updater import UpdateError, Updater
 from . import diagnostics, logs
+from .events import Events
+from .helpers import KINDS as WARNING_KINDS, Helpers
 from .privacy import RULES, Privacy
 from .vision import INTERVALS, MODES, Watcher
 from .voice import Voice
@@ -183,6 +185,9 @@ def create_app(
         "notes": str(config["notes"]),
     }
 
+    events = Events()
+    helpers = Helpers(core, config, events)
+    core.panel_extras["helpers"] = helpers.view
     privacy = Privacy(core, config)
     watcher = Watcher(core, brain, config, privacy)
     core.panel_extras["privacy"] = privacy.view
@@ -218,12 +223,12 @@ def create_app(
         await asyncio.sleep(20)
         await learner.reflect()
 
-    app_state = {"brain": brain, "voice": voice, "discord": discord, "watcher": watcher,
+    app_state = {"brain": brain, "voice": voice, "discord": discord, "watcher": watcher, "helpers": helpers, "events": events,
                  "memory": memory, "autonomy": autonomy, "costs": costs, "learner": learner}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        tasks = [asyncio.create_task(core.obs.run())]
+        tasks = [asyncio.create_task(core.obs.run()), asyncio.create_task(helpers.run())]
         if use_voice:
             tasks.append(asyncio.create_task(voice.start()))
         if updater is not None:
@@ -437,6 +442,12 @@ def create_app(
                 watcher.problem = None
             elif name == "vision_seconds" and value in INTERVALS:
                 config.set(name, value)
+            elif name == "warning" and value in WARNING_KINDS:
+                helpers.set_on(value, bool(body.get("on")))
+            elif name == "warning_snooze" and isinstance(value, str):
+                helpers.snooze(value)
+            elif name == "warning_never_here" and isinstance(value, str):
+                helpers.never_on_this_scene(value)
             elif name == "scene_pictures" and value in RULES and body.get("scene") in core.obs.scenes:
                 # Whether pictures of one scene may be shown to Claude. Only this page can change it.
                 privacy.set_rule(body["scene"], value)

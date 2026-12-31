@@ -20,6 +20,11 @@
 
 <p id="error" class="error" role="alert" hidden></p>
 
+<section id="heads-up" class="heads-up" role="alert" hidden>
+  <h2>⚠ Heads up <span class="hint">(only you see this)</span></h2>
+  <div id="alerts"></div>
+</section>
+
 <p id="panel-on-stream" class="privacy-warning" role="alert" hidden>⚠ This control panel is showing on your stream. Switch scene or hide the window. No pictures are being sent to Claude while it is.</p>
 
 <section id="confirm" class="confirm" role="alertdialog" aria-labelledby="confirm-label" hidden>
@@ -92,6 +97,8 @@
       <select id="vision-seconds"></select></p>
     <p id="vision-note" class="hint"></p>
     <p id="privacy-note" class="hint"></p>
+    <p class="setting"><span class="label">Private warnings</span> <span id="warning-kinds"></span></p>
+    <p class="hint">Worked out on your PC from what OBS already knows, while you are streaming or recording. They cost nothing, appear only in this panel, and change nothing in OBS.</p>
     <p class="setting" id="privacy-row" hidden>
       <label for="privacy-rule">Pictures of this scene</label>
       <select id="privacy-rule">

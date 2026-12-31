@@ -112,7 +112,9 @@ class FakeObs:
         if kind == "GetRecordStatus":
             return True, {"outputActive": self.recording}, []
         if kind == "GetStreamStatus":
-            return True, {"outputActive": self.streaming}, []
+            return True, {"outputActive": self.streaming, **getattr(self, "stream_stats", {})}, []
+        if kind == "GetStats":
+            return True, dict(getattr(self, "stats", {})), []
         if kind in ("StartRecord", "StopRecord"):
             self.recording = kind == "StartRecord"
             return True, None, [("RecordStateChanged", {"outputActive": self.recording})]

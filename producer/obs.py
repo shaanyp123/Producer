@@ -18,7 +18,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 # General | Scenes | Inputs | Outputs | SceneItems
-EVENT_SUBSCRIPTIONS = 1 | 4 | 8 | 64 | 128
+EVENT_SUBSCRIPTIONS = 1 | 4 | 8 | 64 | 128 | (1 << 16)   # the last one: how loud each audio input is, many times a second
 AUTH_FAILED_CLOSE_CODE = 4009
 AUDIO_KIND_HINTS = ("wasapi", "coreaudio", "pulse", "alsa", "audio")
 # Kinds of source that show a window or a whole screen, and so could show anything that is on it.
@@ -60,6 +60,9 @@ class ObsClient:
         self.scenes: list[str] = []
         self.current_scene: str | None = None
         self.sources: list[dict[str, Any]] = []
+        self.levels: dict[str, float] = {}             # how loud each audio input is right now (0 to 1)
+        self.microphones: list[str] = []              # the inputs OBS has set as microphones
+        self.on_levels: Callable[[dict[str, float]], None] | None = None
         self.screen_sources: list[str] | None = None   # what in the live scene shows a window or screen; None = couldn't tell
         self.audio: list[dict[str, Any]] = []
         self.recording = False
@@ -170,7 +173,29 @@ class ObsClient:
                 if future and not future.done():
                     future.set_result(data)
             elif op == 5:
-                self._schedule_refresh()
+                if data.get("eventType") == "InputVolumeMeters":
+                    self._meters(data.get("eventData"))     # many a second: read the numbers, re-read nothing
+                else:
+                    self._schedule_refresh()
+
+    def _meters(self, data: Any) -> None:
+        """How loud each audio input is right now, as OBS hears it: 0 (silent) to 1 (full)."""
+        inputs = data.get("inputs") if isinstance(data, dict) else None
+        if not isinstance(inputs, list):
+            return
+        levels: dict[str, float] = {}
+        for item in inputs[:40]:
+            name, channels = (item.get("inputName"), item.get("inputLevelsMul")) if isinstance(item, dict) else (None, None)
+            if not isinstance(name, str) or not isinstance(channels, list):
+                continue
+            # Each channel is [level after the fader, peak after the fader, peak before the fader]. The last
+            # one is what the device is really picking up, and OBS still reports it while the input is muted.
+            peaks = [c[2] for c in channels if isinstance(c, list) and len(c) >= 3 and isinstance(c[2], (int, float))]
+            if peaks:
+                levels[name] = max(0.0, min(1.0, float(max(peaks))))
+        self.levels = levels
+        if self.on_levels:
+            self.on_levels(levels)
 
     def _schedule_refresh(self) -> None:
         """OBS changed something. Wait a moment for related events, then re-read."""
@@ -266,6 +291,21 @@ class ObsClient:
                 found += await self._screen_sources(name, depth + 1, bool(item.get("isGroup")))
         return list(dict.fromkeys(found))
 
+    async def health(self) -> dict[str, Any] | None:
+        """OBS's own running totals: frames it failed to draw, encode or send, and disk space. None if they can't be had."""
+        try:
+            stats = await self.request("GetStats")
+            stream = await self.request("GetStreamStatus") if self.streaming else {}
+        except ObsError:
+            return None
+        return {
+            "drawn": stats.get("renderTotalFrames"), "not_drawn": stats.get("renderSkippedFrames"),
+            "encoded": stats.get("outputTotalFrames"), "not_encoded": stats.get("outputSkippedFrames"),
+            "sent": stream.get("outputTotalFrames"), "not_sent": stream.get("outputSkippedFrames"),
+            "reconnecting": bool(stream.get("outputReconnecting")),
+            "disk_mb": stats.get("availableDiskSpace"),
+        }
+
     async def refresh(self) -> None:
         """Re-read everything the control panel shows."""
         scene_list = await self.request("GetSceneList")
@@ -293,6 +333,7 @@ class ObsClient:
         names: list[str] = []
         special = await self.request("GetSpecialInputs")
         names += [name for name in special.values() if name]
+        self.microphones = [name for key, name in special.items() if name and str(key).startswith("mic")]
         inputs = await self.request("GetInputList")
         for item in inputs.get("inputs", []):
             kind = str(item.get("inputKind", "")).lower()
