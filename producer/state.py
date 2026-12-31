@@ -27,6 +27,8 @@ SLOTS = (
     "bottom-right",
 )
 KINDS = ("counter", "timer", "poll", "goal", "note", "trades", "custom", "talking", "talktime")
+COUNTER_FEEDS = ("soundboard", "dota.record", "dota.kda")
+NOTE_FEEDS = ("dota.buyback",)
 DEFAULT_SLOT = {
     "counter": "top-left",
     "timer": "top-center",
@@ -353,8 +355,9 @@ class Store:
         # If set, background listening adds one whenever the streamer says
         # something matching this description.
         widget["watch"] = _clean_text(action.get("watch"), MAX_WATCH) or None
-        # "soundboard": the Discord helper adds one each time a bot plays a clip in the call.
-        widget["feed"] = "soundboard" if action.get("feed") == "soundboard" else None
+        # A feed fills the counter in by itself. "soundboard": the Discord helper adds one each time a bot
+        # plays a clip in the call. "dota.record" and "dota.kda": Dota's own game data sets the numbers.
+        widget["feed"] = action.get("feed") if action.get("feed") in COUNTER_FEEDS else None
 
     def _fill_talking(self, widget: dict[str, Any], action: dict[str, Any]) -> None:
         pass  # the names and lights come live from the Discord call, not from saved state
@@ -394,6 +397,7 @@ class Store:
         if not text:
             raise ActionError("The note needs some text.")
         widget["text"] = text
+        widget["feed"] = action.get("feed") if action.get("feed") in NOTE_FEEDS else None   # e.g. buyback status from Dota
 
     def _update(self, action: dict[str, Any]) -> str:
         widget = self._widget(action)
@@ -628,8 +632,46 @@ class Store:
         }
 
     def fed_by(self, feed: str) -> list[str]:
-        """Counters that a data feed (the soundboard bot) is allowed to add to."""
+        """Counters that a data feed (the soundboard bot, Dota's game data) is allowed to fill in."""
         return [w["id"] for w in self.widgets.values() if w["kind"] == "counter" and w.get("feed") == feed]
+
+    # What a data feed may do: put numbers in the counters, or text in the notes, that were made
+    # for it. Nothing else. These don't go in the Undo list, so "undo" still undoes what you did.
+
+    def feed_numbers(self, feed: str, values: list[int]) -> bool:
+        changed = False
+        for widget_id in self.fed_by(feed):
+            for item, value in zip(self.widgets[widget_id]["items"], values):
+                value = max(-999_999, min(999_999, int(value)))
+                if item["value"] != value:
+                    item["value"], changed = value, True
+        if changed:
+            self._save()
+        return changed
+
+    def feed_add(self, feed: str, part: int, amount: int = 1) -> bool:
+        changed = False
+        for widget_id in self.fed_by(feed):
+            items = self.widgets[widget_id]["items"]
+            if 0 <= part < len(items):
+                items[part]["value"] = max(-999_999, min(999_999, items[part]["value"] + amount))
+                changed = True
+        if changed:
+            self._save()
+        return changed
+
+    def feed_text(self, feed: str, text: str) -> bool:
+        text = _clean_text(text, MAX_NOTE)
+        changed = False
+        for widget in self.widgets.values():
+            if widget["kind"] == "note" and widget.get("feed") == feed and text and widget.get("text") != text:
+                widget["text"], changed = text, True
+        if changed:
+            self._save()
+        return changed
+
+    def has_feed(self, feed: str) -> bool:
+        return any(w.get("feed") == feed for w in self.widgets.values())
 
     # ---- timer --------------------------------------------------------------
 

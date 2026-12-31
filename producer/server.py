@@ -7,6 +7,7 @@ refuses requests that come from other websites open in a browser.
 from __future__ import annotations
 
 import asyncio
+import json
 import hashlib
 import os
 import re
@@ -30,6 +31,7 @@ from .settings import save_env_value
 from .state import ActionError
 from .updater import UpdateError, Updater
 from . import diagnostics, logs
+from .dota import Dota
 from .events import Events
 from .helpers import KINDS as WARNING_KINDS, Helpers
 from .privacy import RULES, Privacy
@@ -188,6 +190,8 @@ def create_app(
     events = Events()
     helpers = Helpers(core, config, events)
     core.panel_extras["helpers"] = helpers.view
+    dota = Dota(core, config, events, autonomy, port)
+    core.panel_extras["dota"] = dota.view
     privacy = Privacy(core, config)
     watcher = Watcher(core, brain, config, privacy)
     core.panel_extras["privacy"] = privacy.view
@@ -223,7 +227,7 @@ def create_app(
         await asyncio.sleep(20)
         await learner.reflect()
 
-    app_state = {"brain": brain, "voice": voice, "discord": discord, "watcher": watcher, "helpers": helpers, "events": events,
+    app_state = {"brain": brain, "voice": voice, "discord": discord, "watcher": watcher, "helpers": helpers, "events": events, "dota": dota,
                  "memory": memory, "autonomy": autonomy, "costs": costs, "learner": learner}
 
     @asynccontextmanager
@@ -265,6 +269,12 @@ def create_app(
     @app.middleware("http")
     async def local_only(request: Request, call_next):
         changes_something = request.method not in ("GET", "HEAD")
+        if request.url.path == "/gsi/dota" and request.method == "POST":
+            # The game is not a web page, so it sends no "Origin" (a web page always does, and is refused
+            # here). It must be on this PC and carry the token from the file Producer wrote for it.
+            if request.headers.get("host") not in allowed_hosts or request.headers.get("origin") is not None:
+                return JSONResponse({"error": "Not allowed."}, status_code=403)
+            return await call_next(request)
         if not is_local(request.headers, must_say_where_from=changes_something):
             return JSONResponse({"error": "Not allowed."}, status_code=403)
         if changes_something and not request.headers.get("content-type", "").lower().startswith("application/json"):
@@ -610,6 +620,36 @@ def create_app(
             updater.view() if updater is not None else None,
         )
         return {"text": text}
+
+    @app.post("/gsi/dota")
+    async def dota_data(request: Request):
+        """Dota's own reports about your match. Data only: it fills in its widgets and timers, nothing else."""
+        body = await request.body()
+        if len(body) > 1_000_000:
+            return JSONResponse({"error": "Too big."}, status_code=413)
+        try:
+            payload = json.loads(body.decode("utf-8-sig"))
+        except ValueError:
+            return JSONResponse({"error": "Not understood."}, status_code=400)   # never logged: it carries the token
+        if not dota.allowed(payload):
+            return JSONResponse({"error": "Not allowed."}, status_code=403)
+        if dota.accept(payload):
+            await hub.broadcast()
+        return {}
+
+    @app.post("/api/dota")
+    async def dota_setup(request: Request):
+        try:
+            body = await read_json(request)
+            if body.get("remove"):
+                did = dota.remove()
+            else:
+                did = dota.set_up(str(body.get("folder") or "").strip().strip('"') or None)
+            store.add_log(did, source="panel")
+            await hub.broadcast()
+            return {"did": did}
+        except ActionError as err:
+            return refused(err)
 
     async def serve_socket(ws: WebSocket, group: set[WebSocket], view) -> None:
         if not is_local(ws.headers, must_say_where_from=True):

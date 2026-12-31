@@ -249,6 +249,19 @@
 </section>
 
 <script src="/static/frame.js"></script>
+<section id="dota-section">
+  <h2>Dota 2 <span id="dota-status" class="status off">Not set up</span></h2>
+  <p id="dota-note" class="hint"></p>
+  <div id="dota-setup">
+    <p class="hint">Dota can tell Producer about your own match: kills, deaths, assists, buyback, when Roshan dies, and whether you won.
+      It needs one small file in Dota's folder and one launch option in Steam. Producer writes the file when you click; nothing else in Dota is touched.</p>
+    <button id="dota-set-up" class="btn" type="button">Set up Dota</button>
+    <label for="dota-folder" class="hint">Only if it can't find Dota: paste Dota's folder here first</label>
+    <input id="dota-folder" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. D:\SteamLibrary\steamapps\common\dota 2 beta">
+  </div>
+  <button id="dota-remove" class="btn" type="button" hidden>Remove Producer's file from Dota</button>
+</section>
+
 <section id="help-section">
   <h2>If something isn't working</h2>
   <p class="hint">This makes a report of versions, what is connected, problems Producer has noticed and its recent activity.

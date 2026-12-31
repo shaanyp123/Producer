@@ -46,6 +46,8 @@ def report(view: dict[str, Any], log_lines: list[str], update: dict[str, Any] | 
         "Privacy": _pick(privacy, "rule", "reason", "panel_on_stream", "held_back"),
         "Discord": {**_pick(discord, "on", "state", "message", "noise", "token_saved", "health"),
                     "people_in_call": len(discord.get("people") or []), "bots_in_call": len(discord.get("bots") or [])},
+        "Dota": _pick(view.get("dota") or {}, "set_up", "receiving", "phase"),
+        "Warnings showing": [a.get("id") for a in (view.get("helpers") or {}).get("alerts") or []],
         "Widgets": {"count": len(widgets), "by_kind": kinds, "saved_designs": len(view.get("saved") or [])},
         "Memory": {**_pick(view.get("memory") or {}, "paused", "new", "suggested"),
                    "items": len((view.get("memory") or {}).get("items") or [])},
@@ -54,6 +56,10 @@ def report(view: dict[str, Any], log_lines: list[str], update: dict[str, Any] | 
     }
     lines = [f"PRODUCER DIAGNOSTICS  {time.strftime('%Y-%m-%d %H:%M')}", ""]
     for heading, values in facts.items():
+        if not isinstance(values, dict):
+            if values:
+                lines.append(f"{heading}: {values}")
+            continue
         lines.append(f"{heading}:")
         lines += [f"  {name}: {value}" for name, value in values.items() if value not in (None, "", [], {})]
     lines += ["", "Last activity (newest first):"]

@@ -49,6 +49,8 @@ Not faults today, but rules to keep as features are added:
 - **Every route that can start a stream must go through Confirm.** Today Producer only sends the direct start and stop requests. OBS has other routes: hotkeys, plugin commands, any "output" start, and the overlay page itself if its permission level in OBS is raised. None is exposed now. The overlay's permission level should be checked at start-up.
 - **Never pass OBS's stream settings to Claude or a log.** They contain the stream key.
 
+**Built since, 31 December 2026:** private warnings (talking while muted, stream health with its cause, black picture), "clip that" and instant replay, a list of named events, and Dota's game data (record, K/D/A, buyback, Roshan and Aegis timers). None of it has run on the owner's PC yet.
+
 ## Decisions the research changes
 
 ### Robinhood live prices

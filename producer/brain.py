@@ -182,6 +182,9 @@ TOOLS = [
     _tool("widget_remove", "Take a widget off the overlay for good.", {"widget": _S}, ["widget"]),
     _tool("discord_widget", "Put a Discord voice call widget on the overlay: who_is_talking (names light up as people talk), talk_time (how long each person has talked) or soundboard_counter (counts clips the soundboard bot plays). These fill themselves in from the call.",
           {"kind": {"type": "string", "enum": ["who_is_talking", "talk_time", "soundboard_counter"]}, "title": _S, "position": _POSITION}, ["kind"]),
+    _tool("dota_widget", "Put a widget on the overlay that fills itself in from Dota 2's own game data: record (wins and losses, counted when each match ends), "
+          "kda (kills, deaths, assists in the current match) or buyback (ready, on cooldown, or how much gold short). Never design a custom widget for these.",
+          {"kind": {"type": "string", "enum": ["record", "kda", "buyback"]}, "title": _S, "position": _POSITION}, ["kind"]),
     _tool("custom_widget_create", "Design a brand-new kind of widget when no built-in one fits. Slow (up to a minute) and costs more, so only use it when needed. It is saved for reuse and shown at once.",
           {"name": {**_S, "description": "Short name, 1-3 words."}, "description": {**_S, "description": "Everything the designer needs: what it shows, how it should look and behave, starting values."}}, ["name", "description"]),
     _tool("custom_widget_restyle", "Change how an existing custom widget looks or behaves: colours, size, layout, animation, wording, adding or removing a part. Slow (up to a minute) and costs like making a new one. Not for changing the values it shows.",
@@ -256,6 +259,12 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "size_percent": g("size_percent"), "set_width": g("set_width")}
     if name == "widget_remove":
         return {"type": "widget.remove", "id": g("widget")}
+    if name == "dota_widget":
+        if g("kind") == "kda":
+            return {"type": "widget.create", "kind": "counter", "title": g("title") or "K / D / A", "items": ["K", "D", "A"], "feed": "dota.kda", "slot": g("position")}
+        if g("kind") == "buyback":
+            return {"type": "widget.create", "kind": "note", "title": g("title") or "Buyback", "text": "BUYBACK: waiting for a match", "feed": "dota.buyback", "slot": g("position")}
+        return {"type": "widget.create", "kind": "counter", "title": g("title") or "Record", "items": ["W", "L"], "feed": "dota.record", "slot": g("position")}
     if name == "discord_widget":
         kind = g("kind")
         if kind == "soundboard_counter":

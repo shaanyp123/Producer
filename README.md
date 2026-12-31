@@ -272,6 +272,30 @@ Producer downloads the new version, swaps it in, and starts itself again in the 
 3. Unzip it and copy everything inside over your existing Producer folder, choosing **Replace**.
 4. Double-click **start.bat**, then click **Update and restart** once so Producer knows which version it has.
 
+## Dota 2
+
+Dota can report your own match to a program on the same PC. It tells Producer your kills, deaths and assists, your hero, your gold and buyback, when Roshan dies or the Aegis is picked up, and whether you won. It never reports anything about other players that you couldn't see yourself, and Producer never reads the game's memory or sends it any keys.
+
+**Set it up once**
+
+1. In the control panel, scroll to **Dota 2** and click **Set up Dota**. Producer writes one small file into Dota's settings folder. If it can't find Dota, open Steam, right-click Dota 2 → Manage → Browse local files, copy the folder's address, paste it into the box and click again.
+2. In Steam, right-click **Dota 2 → Properties → General → Launch Options**, type `-gamestateintegration` and close the window.
+3. Restart Dota. The Dota 2 line in the control panel turns to **Receiving**.
+
+Valve notes this option can cost a little frame rate. **Remove Producer's file from Dota** undoes step 1.
+
+**What you get**
+
+- "Can we get a win loss record from Dota": a W / L counter that adds one when each match ends. A match is counted once, even if Producer restarts on the results screen. Watching someone else's game, arcade games and hero demos are not counted.
+- "A K D A counter": your kills, deaths and assists, updated as they happen and reset at the start of each match.
+- "A buyback widget": BUYBACK READY, the time left on its cooldown, or how much gold you are short.
+- **Roshan and Aegis timers** go up the moment the game reports them (Roshan can be back after 8 minutes and is certainly back by 11; the Aegis lasts 5), pause when the game is paused, and come down by themselves.
+- If you leave a match before it ends, no result reaches Producer. It says so in the Activity list and counts nothing; say "add a win" or "add a loss" if it should count.
+
+The record and the timers are things Producer can do by itself, so they follow the usual levels under **What Producer does by itself**: at first it asks (a suggestion appears when a match starts or Roshan dies), and after a few yeses it offers to just do it. None of the automatic counting goes in your **Undo** list, so "undo" still undoes the last thing you asked for.
+
+Game data is data, never a command: it can fill in these widgets and timers and nothing else.
+
 ## Clips and instant replay
 
 Both use OBS's own **replay buffer**, which keeps the last couple of minutes in memory. Switch it on once in OBS (Settings → Output → Replay Buffer → Enable Replay Buffer) and click **Start Replay Buffer**, or say "start the replay buffer". Producer reads the buffer's length from OBS.

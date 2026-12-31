@@ -557,6 +557,23 @@
     });
   }
 
+  function renderDota(dota) {
+    const status = $("dota-status");
+    status.textContent = dota.receiving ? "Receiving" : dota.set_up ? "Waiting for Dota" : "Not set up";
+    status.className = "status " + (dota.receiving ? "on" : "off");
+    $("dota-setup").hidden = dota.set_up;
+    $("dota-remove").hidden = !dota.set_up;
+    const phases = { menu: "in the menu", loading: "loading", picking: "picking heroes", strategy: "strategy time", playing: "in a match", post_game: "on the results screen" };
+    $("dota-note").textContent = dota.receiving
+      ? "Dota is " + (phases[dota.phase] || "running") +
+        (dota.hero ? " as " + dota.hero + (dota.kda ? " (" + dota.kda.join("/") + ")" : "") : "") +
+        ". Ask for “a win loss record from Dota”, “a K D A counter” or “a buyback widget”."
+      : dota.set_up
+        ? "The file is in place. If Dota is running and this still says waiting: in Steam, right-click Dota 2 → Properties → General → Launch Options, type " +
+          dota.launch_option + " and restart Dota."
+        : "";
+  }
+
   function renderPrivacy(privacy) {
     $("panel-on-stream").hidden = !privacy.panel_on_stream;
     $("privacy-row").hidden = !privacy.scene;
@@ -959,6 +976,7 @@
     renderSettings(state.options || {}, state.update);
     if (state.vision) renderVision(state.vision);
     if (state.privacy) renderPrivacy(state.privacy);
+    if (state.dota) renderDota(state.dota);
     if (state.helpers) renderHelpers(state.helpers);
     if (state.discord) renderDiscord(state.discord);
     renderLog(state.log);
@@ -1036,6 +1054,8 @@
     post("/api/option", { name: "speech_model", value: $("speech-model").value })
   );
   $("vision-mode").addEventListener("change", () => post("/api/option", { name: "vision", value: $("vision-mode").value }));
+  $("dota-set-up").addEventListener("click", () => post("/api/dota", { folder: $("dota-folder").value }));
+  $("dota-remove").addEventListener("click", () => post("/api/dota", { remove: true }));
   $("diagnostics").addEventListener("click", async () => {
     try {
       const response = await fetch("/api/diagnostics", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });

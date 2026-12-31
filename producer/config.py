@@ -23,6 +23,9 @@ DEFAULTS: dict[str, Any] = {
     "vision_seconds": 8,     # how often it looks when watching all the time
     "warnings": {},          # private warnings: kind -> on or off (unset = on). Kinds: muted, health, picture
     "warnings_quiet": {},    # kind -> scenes where that warning stays quiet
+    "dota_token": None,      # a made-up password in the file Producer writes for Dota, so only Dota can send game data
+    "dota_cfg": None,        # where that file is, so it can be removed again
+    "dota_matches": [],      # ids of matches already counted in the record, so a restart can't count one twice
     "private_scenes": {},    # scene name -> "allow" or "block": whether pictures of it may be shown to Claude (unset = decide by what it shows)
     "approve_new_widgets": False,  # newly designed widgets wait for a click in the panel before going live
 }
