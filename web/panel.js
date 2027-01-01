@@ -1244,6 +1244,14 @@
     if (state.dota) renderDota(state.dota);
     if (state.chat) renderChat(state.chat);
     if (state.recap) renderRecap(state.recap);
+    $("shortcut-list").replaceChildren(...(state.shortcuts || []).map((shortcut) => {
+      const row = el("div", "routine-row");
+      const forget = el("button", "btn small", "Forget");
+      forget.type = "button";
+      forget.addEventListener("click", () => post("/api/option", { name: "shortcut_forget", value: shortcut.say }));
+      row.append(el("span", "said", "“" + shortcut.say + "”"), el("span", "hint", "does: " + shortcut.does + " · used " + shortcut.runs), forget);
+      return row;
+    }));
     $("pause-section").classList.toggle("is-paused", !!state.paused);
     $("pause-on").hidden = !!state.paused;
     $("pause-off").hidden = !state.paused;

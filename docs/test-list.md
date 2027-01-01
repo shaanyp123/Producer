@@ -142,6 +142,14 @@ The update that brings this in is still installed the old way, so the protection
 | 13.1 | Say **"cover the minimap during Dota matches"**, then start a bot match | A solid block over the minimap once the match starts, gone when it ends. Check in the OBS preview that it covers the whole map; if not, drag or resize it. |
 | 13.2 | Say **"cover the whole screen during the draft"** | The screen is covered while you pick, and clears when the game starts. |
 
+## 14. Learned shortcuts
+
+1. Make up a phrase for something simple, for example say **"game face"** and then, when Claude asks or guesses wrong, "game face means switch to Gaming". Or just use a natural one such as "socials off".
+2. Say the same phrase a second time on another occasion. Claude handles it again.
+3. Say it a third time.
+
+You should see: the third time is instant, Activity ends with "(your shortcut)", spending doesn't move, and the phrase is listed under **Understanding requests** with a Forget button. Say "undo" straight after a shortcut and it disappears from the list.
+
 ## What it costs
 
 - Everything in parts 1, 3, 4, 5, 6 and the recap itself: free. It runs on your PC.

@@ -412,6 +412,16 @@ Plain requests are understood on your PC without Claude: **"switch to gaming"**,
 
 This only happens when the whole sentence is one of those plain shapes and any name in it matches exactly one of your scenes, sources or counters (a slightly misheard name is accepted only if it is close to one name and not to any other). "Switch to gaming when the match starts" is not plain, so it goes to Claude as before. Starting or stopping the stream is never handled this way. You can switch this off under **Understanding requests** in the control panel.
 
+## Your own shortcuts, learned
+
+The instant requests above are a fixed list. Producer also learns yours. If you say "game face" and Claude switches to Gaming, and the next time you say it Claude does exactly the same thing, then from the third time on Producer just does it: instantly, free, and with the internet down. Activity marks it "(your shortcut)".
+
+- Only simple, repeatable things are learned: switching scene, showing or hiding something, muting, recording, a counter, a timer, a clip, a knob, a theme. Never going live, your Twitch title, a routine or a new design.
+- Sentences that point at something ("hide it", "the other one", "again") are never learned, and neither is a sentence Claude once handled differently.
+- **Undo teaches it:** undo what a shortcut just did and that shortcut is forgotten for good.
+- They are listed under **Understanding requests** in the control panel, each with a **Forget** button, and switch off with "Handle simple requests on this PC".
+- Only your own requests are learned from. Chat, Discord and anything on screen can't create one.
+
 ## Routines: "when this happens, do that"
 
 Say one with your talk key, or add one in the **Routines** section of the control panel:

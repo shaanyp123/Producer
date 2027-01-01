@@ -38,6 +38,7 @@ from .chat import Chat, read_twitch
 from .restream import Restream
 from .routines import Routines
 from .selftest import SelfTest
+from .shortcuts import Shortcuts
 from .twitch import Twitch
 from .dota import Dota
 from .events import Events
@@ -215,6 +216,9 @@ def create_app(
     recap = Recap(core, events, data_dir / "recaps" if data_dir else None)
     core.recap = recap
     brain.quick = lambda: bool(config["quick_commands"])
+    brain.shortcuts = Shortcuts(config)
+    core.after_undo.append(brain.shortcuts.undone)
+    core.panel_extras["shortcuts"] = brain.shortcuts.view
     # The panic button. Kept in the settings, so it is still on after a restart until you resume.
     core.paused = bool(config["paused"])
     costs.paused = lambda: core.paused
@@ -535,6 +539,8 @@ def create_app(
                 config.set(name, value)
             elif name == "twitch_channel" and isinstance(value, str):
                 config.set(name, re.sub(r"[^A-Za-z0-9_]", "", value.strip().lstrip("#").split("/")[-1])[:25])
+            elif name == "shortcut_forget" and isinstance(value, str):
+                brain.shortcuts.forget(value, for_good=True)
             elif name == "quick_commands":
                 config.set(name, bool(body.get("on")))
             elif name == "chat_alerts":

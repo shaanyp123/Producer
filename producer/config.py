@@ -25,6 +25,7 @@ DEFAULTS: dict[str, Any] = {
     "vision": "always",      # seeing the stream: off | ask (with each request) | always (keeps watching)
     "vision_seconds": 8,     # how often it looks when watching all the time
     "quick_commands": True,  # simple requests ("switch to gaming", "add a death") are handled on this PC, without Claude
+    "shortcuts": {},         # sentences of yours Claude has handled identically twice; they now run on this PC
     "paused": False,         # the panic button: Producer does nothing by itself while this is on
     "routines": [],          # "when this happens, do that", each one made by you
     "reminders": [],         # things you asked to be reminded of: when each is due, and the words

@@ -521,6 +521,8 @@ class Brain:
         # Set by the server: True when simple requests may be handled on this PC without Claude.
         self.quick = lambda: False
         self.quick_count = 0
+        self.shortcuts: Any = None      # set by the server: sentences of yours that always mean the same thing
+        self._trace: dict[str, Any] = {"actions": [], "clean": True}
         self._recent: deque[tuple[float, str, str]] = deque(maxlen=6)
         self._said = ""
         self._lock = asyncio.Lock()
@@ -578,12 +580,19 @@ class Brain:
             await self.core.notify()
             try:
                 action = quick_action(text, self.core) if self.quick() else None
+                learned = self.shortcuts.find(text) if action is None and self.quick() and self.shortcuts is not None else None
+                did = None
                 if action is not None:
                     # Unmistakable and simple: done here, at once, without Claude.
                     did = await self.core.execute(action)
                     self.quick_count += 1
-                else:
+                elif learned:
+                    did = await self._run_shortcut(text, learned)
+                if did is None:
+                    self._trace = {"actions": [], "clean": True}
                     did = await self._ask_claude(text)
+                    if self.shortcuts is not None and self._trace["clean"] and self._trace["actions"]:
+                        self.shortcuts.learn(text, self._trace["actions"])
             except _Unreachable as err:
                 did = await self._offline(text, str(err))
             except ActionError as err:
@@ -596,6 +605,21 @@ class Brain:
         if self.after_request:
             asyncio.create_task(self.after_request())
         return did
+
+    async def _run_shortcut(self, text: str, actions: list[dict[str, Any]]) -> str | None:
+        """Do what this sentence has meant every time before. None means "it can't be done; ask Claude instead"."""
+        done: list[str] = []
+        for action in actions:
+            try:
+                done.append(await self.core.execute(action))
+            except ActionError as err:
+                self.shortcuts.forget(text)       # something it relied on has changed
+                if not done:
+                    return None
+                return "; ".join(done + [str(err)])
+        self.shortcuts.ran(text)
+        self.quick_count += 1
+        return "; ".join(done) + " (your shortcut)"
 
     def _recent_text(self) -> str:
         cutoff = time.time() - RECENT_SECONDS
@@ -696,12 +720,17 @@ class Brain:
                             raise ActionError(str(err)) from None
                         line = f"Remembered: {note}"
                     else:
-                        line = await self.core.execute(tool_to_action(block.name, args))
+                        action = tool_to_action(block.name, args)
+                        line = await self.core.execute(action)
+                        self._trace["actions"].append(action)
+                    if block.name in ("custom_widget_create", "custom_widget_restyle", "custom_widget_revert", "remember_note"):
+                        self._trace["clean"] = False      # more than a plain action: not something to repeat blindly
                     done.append(line)
                     results.append({"type": "tool_result", "tool_use_id": block.id, "content": line})
                 except ActionError as err:
                     results.append({"type": "tool_result", "tool_use_id": block.id, "content": str(err), "is_error": True})
                     last_error = str(err)
+                    self._trace["clean"] = False
             if any(not r.get("is_error") for r in results):
                 steps += 1
             # Show Claude what happened and let it carry on. It decides when the request is
