@@ -109,6 +109,16 @@ You should see: **Your last stream** in the control panel, with length, scenes, 
 | 10.4 | Say **"make the flame bigger"** | It grows instantly, with no "designing" wait and no cost. This is the part that depends on the real Claude choosing the knob over a redesign, so tell me if it redesigns instead. |
 | 10.5 | Drag a knob's slider in the control panel | The widget changes on stream as you let go. |
 
+## 11. Safer updates (needs two updates to see)
+
+The update that brings this in is still installed the old way, so the protection starts with the update after it.
+
+| # | Do this | You should see |
+|---|---|---|
+| 11.1 | Update as in part 0 | The black window comes back as normal. This update also replaces start.bat, which I could not run here (it is a Windows file). **If the window shows an error or closes straight away, that is the thing to tell me first.** |
+| 11.2 | Leave Producer running for a minute, then look in the Producer folder under `.venv` | A file called `known-good.txt` listing the parts and their versions. |
+| 11.3 | After the next update I send | A **Go back to the previous version** button beside the update buttons. Click it once: Producer restarts on the version before, and the version shown under Settings and updates changes back. Then update again. |
+
 ## What it costs
 
 - Everything in parts 1, 3, 4, 5, 6 and the recap itself: free. It runs on your PC.
@@ -118,7 +128,6 @@ You should see: **Your last stream** in the control panel, with length, scenes, 
 
 ## Not built yet, and why
 
-- **Safer updates** (checking each download against a signed list, and one-click "go back"), and **pinning exact versions** of the pieces Producer installs. These change how installing and updating work, so I want your PC in the loop while I do them.
 - **A saved set of your real requests to re-test against** after every change. It needs real requests from your sessions to be worth anything; I can start collecting once you've used this version.
 
 ## Decisions you've made

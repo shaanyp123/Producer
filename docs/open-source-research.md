@@ -301,6 +301,8 @@ Highest value first, across all areas.
 
 > **Markets, decided 1 January 2027:** TradingView ticker built; private price alerts skipped at the owner's word (no Alpaca account). Also built: automatic Dota clips, MIT licence.
 
+> **Built 1 January 2027 (later):** themes and knobs for designed widgets; fault 9 (exact-version install, undo notes, automatic undo of an update that won't start, a go-back button); fault 13 (working parts held at their installed versions through a constraints list written on this PC, instead of hand-picked pins). start.bat changes are untested on Windows.
+
 ## Suggested order of work
 
 1. **Fix what is broken.** Faults 1 to 8, each with a test that proves it. This closes two of the four open problems in the brief.

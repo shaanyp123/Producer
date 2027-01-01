@@ -13,6 +13,8 @@ import html
 import os
 import re
 from contextlib import asynccontextmanager
+import logging
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +32,7 @@ from .learner import BEHAVIOUR, Learner
 from .memory import KINDS, Memory, MemoryError
 from .settings import save_env_value
 from .state import ActionError
-from .updater import UpdateError, Updater
+from .updater import CONFIRM_AFTER, UpdateError, Updater, write_known_good
 from . import diagnostics, logs
 from .chat import Chat, read_twitch
 from .restream import Restream
@@ -258,6 +260,17 @@ def create_app(
     async def check_for_update() -> None:
         await asyncio.sleep(5)
         await updater.check(quiet=True)
+        if updater.undone:
+            store.add_log("The last update didn't start properly, so the previous version was put back. Nothing of yours was lost.", source="system")
+            await hub.broadcast()
+        # Still running after this long: the version works on this PC. Stop watching the update,
+        # and note the exact parts installed so later updates leave them as they are.
+        await asyncio.sleep(max(0.0, CONFIRM_AFTER - 5))
+        updater.confirm_working()
+        try:
+            await asyncio.to_thread(write_known_good, Path(sys.prefix))
+        except Exception:
+            logging.getLogger("producer.update").warning("Couldn't note the installed parts", exc_info=True)
 
     async def learn_from_last_time() -> None:
         # Producer is usually stopped by closing its window, so anything not yet looked at is read at the next start.
@@ -671,6 +684,10 @@ def create_app(
                 return {"did": updater.message}
             if op == "install":
                 did = await updater.install()
+                store.add_log(did, source="panel")
+                return {"did": did}
+            if op == "go_back":
+                did = await updater.go_back()
                 store.add_log(did, source="panel")
                 return {"did": did}
             raise ActionError("That request was not understood.")

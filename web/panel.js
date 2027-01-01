@@ -863,6 +863,7 @@
     $("update-check").disabled = !update.can_install;
     $("update-install").hidden = update.status !== "available";
     $("update-install").disabled = !update.can_install;
+    $("update-back").hidden = !update.can_go_back;
   }
 
   function renderSaved(all) {
@@ -1393,6 +1394,11 @@
   });
   $("update-check").addEventListener("click", () => post("/api/update", { op: "check" }));
   $("update-install").addEventListener("click", () => post("/api/update", { op: "install" }));
+  $("update-back").addEventListener("click", () => {
+    if (window.confirm("Put back the version you had before the last update? Producer restarts. Your widgets, settings and keys are not touched.")) {
+      post("/api/update", { op: "go_back" });
+    }
+  });
   $("confirm-yes").addEventListener("click", () => post("/api/confirm", { id: confirmId, accept: true }));
   $("confirm-no").addEventListener("click", () => post("/api/confirm", { id: confirmId, accept: false }));
   $("obs-password-form").addEventListener("submit", async (event) => {

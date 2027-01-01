@@ -16,11 +16,20 @@ if errorlevel 1 goto :failed
 :haveenv
 rem Install the parts Producer needs, but only when the list has changed,
 rem so starting up later does not need the internet.
+rem Parts that are already installed and known to work stay at exactly the version
+rem they are (the list is written by Producer after it has run properly), so an
+rem update adds what is new without swapping working parts for brand-new builds.
+set "PIN="
+if exist ".venv\known-good.txt" set "PIN=-c .venv\known-good.txt"
 fc /b requirements.txt ".venv\requirements.installed" >nul 2>nul
 if not errorlevel 1 goto :ready
 echo Installing what Producer needs...
+".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r requirements.txt %PIN%
+if not errorlevel 1 goto :reqdone
+if not defined PIN goto :failed
 ".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto :failed
+:reqdone
 copy /y requirements.txt ".venv\requirements.installed" >nul
 
 :ready
@@ -29,8 +38,12 @@ rem install, Producer still starts and the typed box still works.
 fc /b requirements-voice.txt ".venv\voice.installed" >nul 2>nul
 if not errorlevel 1 goto :run
 echo Installing the voice parts. This one can take a few minutes...
+".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r requirements-voice.txt %PIN%
+if not errorlevel 1 goto :voicedone
+if not defined PIN goto :novoice
 ".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r requirements-voice.txt
 if errorlevel 1 goto :novoice
+:voicedone
 copy /y requirements-voice.txt ".venv\voice.installed" >nul
 goto :run
 
@@ -58,9 +71,19 @@ if not exist ".env" copy ".env.example" ".env" >nul
 rem Everything in the brackets below is read in one go before Producer starts,
 rem so an update can safely replace this file while it is running.
 rem Exit code 42 means "I just updated myself, start me again".
+rem If Producer stops with an error while a fresh update has not yet been seen
+rem working, the update is undone and the previous version is started instead.
 (
   ".venv\Scripts\python.exe" -m producer
   if errorlevel 42 if not errorlevel 43 (
+    set "PRODUCER_OPEN_PANEL=0"
+    call "%~f0"
+    exit /b 0
+  )
+  if errorlevel 1 if exist "data\update\pending" if exist "rollback.py" (
+    echo.
+    echo The update did not start properly. Putting the previous version back...
+    ".venv\Scripts\python.exe" rollback.py
     set "PRODUCER_OPEN_PANEL=0"
     call "%~f0"
     exit /b 0
@@ -81,6 +104,14 @@ pause
 exit /b 1
 
 :failed
+rem If this happened right after an update, undo the update and start the previous version.
+if exist "data\update\pending" if exist "rollback.py" if exist ".venv\Scripts\python.exe" (
+  echo.
+  echo The new version needs parts that would not install. Putting the previous version back...
+  ".venv\Scripts\python.exe" rollback.py "the new version's parts would not install"
+  call "%~f0"
+  exit /b 0
+)
 echo.
 echo Setup did not finish. Check your internet connection and run start.bat again.
 echo.

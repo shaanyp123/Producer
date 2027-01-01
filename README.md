@@ -276,8 +276,12 @@ Producer downloads the new version, swaps it in, and starts itself again in the 
 - Your keys (`.env`), your widgets and settings (`data`) are never touched.
 - There is nothing to unblock. Windows only blocks files a web browser downloaded, and this download is done by Producer itself.
 - It won't update while you are live, because it restarts Producer. Update before or after the stream.
-- If a download is damaged or incomplete, nothing is changed and the panel tells you.
-- A copy of the files it replaced is kept in `data\update\previous`, in case you ever need to go back.
+- It installs exactly the version it showed you, and checks that is what arrived. If a download is damaged, incomplete, has a mistake in it, or isn't that version, nothing is changed and the panel tells you.
+- **An update that won't start undoes itself.** If the new version stops with an error before it has run for 20 seconds, or the parts it needs won't install, the black window says so, puts the previous version back and starts that instead. The control panel then tells you the update was put back. Send me the diagnostics so I can fix it.
+- **Go back to the previous version** appears beside the update buttons after an update. It puts back exactly the files the update replaced and restarts. Your keys, widgets and settings are never part of this.
+- **Parts that already work stay as they are.** Once Producer has run properly it notes the exact version of every part it uses. Later updates add what is new without swapping working parts for brand-new builds, which is what Smart App Control is most likely to object to.
+
+What this does and doesn't protect against: it protects you from a broken or half-finished update. It does not protect you if someone took over the GitHub account the updates come from, because Producer trusts that account. Nothing on your PC can check for that without a signing key kept somewhere safe, which we don't have.
 
 **The very first time** (to get the version that has this button), update by hand once more:
 
