@@ -259,3 +259,7 @@ body { padding-top: 22px; }
   padding: 1px 4px; overflow: hidden; white-space: nowrap; cursor: grab; user-select: none; border-radius: 3px; }
 .stage-box:focus { outline: 2px solid #fff; }
 .stage-box.dragging { cursor: grabbing; background: rgba(57, 255, 106, .35); }
+
+.knob { display: inline-flex; gap: 6px; align-items: center; margin: 4px 12px 0 0; font-size: 13px; font-weight: 700; }
+.knob input[type="range"] { width: 120px; }
+.knob input[type="text"] { width: 140px; }

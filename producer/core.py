@@ -94,6 +94,8 @@ class Core:
                 for listener in self.after_undo:
                     listener()
                 return did
+            if kind == "theme.set":
+                return self.store.set_theme(action.get("preset"), action.get("accent"), action.get("second"))
             if kind == "ticker.show":
                 # One market ticker: made the first time, its symbols changed after that.
                 existing = next((w for w in self.store.widgets.values() if w["kind"] == "ticker"), None)
@@ -153,6 +155,8 @@ class Core:
     async def _undo(self) -> str:
         entry = self.store.pop_undo()
         if "widgets" in entry:
+            if "theme" in entry:
+                self.store.theme = entry["theme"] or None
             self.store.restore(entry["widgets"], entry.get("design"))
         else:
             try:

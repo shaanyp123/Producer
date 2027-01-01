@@ -42,6 +42,26 @@ const leakServer = http.createServer((q, r) => { hits.push(q.url.split("?")[0]);
     const dropped = await where();
     out.dragMovedBy = [dropped[0] - start[0], dropped[1] - start[1]];
     out.dragExpected = [Math.round(100 * scale), Math.round(60 * scale)];
+    // knobs and themes: turning a knob in the panel changes the drawing; a theme recolours built-in and designed widgets alike
+    const act = (body) => panel.evaluate((b) => fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then(r => r.status), body);
+    const knobFrame = () => overlay.frames().find(f => f !== overlay.mainFrame() && f.url() === "about:srcdoc" && f.evaluate(() => !!document.getElementById("flame")).catch(() => false));
+    let kf = null; for (const f of overlay.frames()) { if (f !== overlay.mainFrame() && await f.evaluate(() => !!document.getElementById("flame")).catch(() => false)) kf = f; }
+    const look = () => kf.evaluate(() => { const f = document.getElementById("flame"), c = document.getElementById("cap"); return { width: f.getBoundingClientRect().width, bar: getComputedStyle(f).backgroundColor, caption: c.textContent, title: getComputedStyle(c).display, titleColour: getComputedStyle(c).color }; });
+    out.knobBefore = await look();
+    const slider = panel.locator('input[type="range"][aria-label="Flame size"]');
+    await slider.evaluate((input) => { input.value = "200"; input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await act({ type: "custom.knob", id: "knobby", knob: "caption", value: "<img src=x onerror=alert(1)>" });
+    await act({ type: "custom.knob", id: "knobby", knob: "show title", value: false });
+    await overlay.waitForTimeout(700);
+    out.knobAfter = await look();
+    out.builtInBefore = await overlay.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--green").trim());
+    out.themeStatus = await act({ type: "theme.set", preset: "ice" });
+    await overlay.waitForTimeout(700);
+    out.themeAfter = await look();
+    out.builtInAfter = await overlay.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--green").trim());
+    out.badTheme = await act({ type: "theme.set", accent: "red;background:url(http://127.0.0.1:9/x)" });
+    await act({ type: "theme.set", preset: "producer" });
+    out.imgInFrame = await kf.evaluate(() => document.querySelectorAll("img").length);
     // another website trying the same things
     const evil = await b.newPage(); await evil.goto(leak + "/evilpage");
     out.evil = await evil.evaluate(async () => {

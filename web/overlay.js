@@ -283,13 +283,25 @@
   // The frame itself and its restrictions are in frame.js.
 
   const frames = new Map(); // iframe window -> { frame, data }
+  let theme = {}; // the six colours everything is drawn in
+
+  // A theme change reaches every widget at once: this page's own, and each locked frame.
+  function applyTheme(next) {
+    if (!next || JSON.stringify(next) === JSON.stringify(theme)) return;
+    theme = next;
+    for (const name of ["--black", "--green-deep", "--green-edge", "--green", "--red", "--white"]) {
+      if (/^#[0-9a-fA-F]{6}$/.test(theme[name])) document.documentElement.style.setProperty(name, theme[name]);
+    }
+    for (const [target, entry] of frames) if (entry.ready) target.postMessage({ type: "theme", theme }, "*");
+  }
 
   addEventListener("message", (event) => {
     const entry = frames.get(event.source);
     if (!entry || !event.data) return; // only our own frames, and only two kinds of message
     if (event.data.type === "ready") {
       entry.ready = true;
-      event.source.postMessage({ type: "data", data: entry.data }, "*");
+      event.source.postMessage({ type: "theme", theme }, "*");
+      event.source.postMessage({ type: "data", data: entry.data, knobs: entry.knobs }, "*");
     } else if (event.data.type === "size") {
       const width = Math.max(40, Math.min(760, Number(event.data.width) || 0));
       const height = Math.max(30, Math.min(560, Number(event.data.height) || 0));
@@ -319,7 +331,8 @@
       }
       const entry = frames.get(frame.contentWindow);
       entry.data = widget.data;
-      if (entry.ready) frame.contentWindow.postMessage({ type: "data", data: widget.data }, "*");
+      entry.knobs = widget.knob_values || {};
+      if (entry.ready) frame.contentWindow.postMessage({ type: "data", data: widget.data, knobs: entry.knobs }, "*");
     },
     remove(node) {
       const frame = node.querySelector("iframe");
@@ -407,6 +420,7 @@
         // After an update the page files change: reload once to pick them up.
         if (build && message.build && message.build !== build) return location.reload();
         build = message.build || build;
+        applyTheme(message.theme);
         render(message.widgets);
         lastRects = ""; // Producer may have dropped its copy: always send a fresh measurement
         queueRects();

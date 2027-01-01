@@ -30,6 +30,16 @@ textContent, never innerHTML with data values.
 for the assistant that will update the data later from the streamer's spoken requests ("add one", "set the \
 score to 3-1"). Keep the data shape simple: a flat object of numbers, short strings, booleans, or short arrays.
 
+Knobs (things the streamer can adjust later without a redesign)
+- `knobs_json`: a JSON array in a string, with up to 6 knobs for the adjustments this streamer is most likely to ask for next: the size of the main graphic, a colour of one part, a label's wording, whether the title shows, a style choice. Use "[]" if nothing sensible is adjustable. Each knob is an object with `key` (lowercase letters, digits and underscores), `label` (two or three plain words, e.g. "Flame size"), `type` and `default`:
+  - "number": also `min`, `max` and `step`. A size, a speed, a count of things shown.
+  - "colour": default "" to follow the theme's colours, or a "#rrggbb" code.
+  - "text": a short label, at most 60 characters.
+  - "toggle": true or false.
+  - "choice": also `options`, a list of two to eight short strings.
+- Your render function receives the knobs as its second argument: `function render(data, knobs)`. `knobs` always has every key, already checked and within range. Apply them in render every time it is called, because a knob can change while the data stays the same. For a "colour" knob, an empty string means use your normal theme variable.
+- Only declare a knob you actually use in render. Sizes and positions of the whole widget are handled for you already, so do not make knobs for those.
+
 The locked frame
 - No network at all: no external scripts, fonts, images or requests. Images only as inline SVG or data: URLs.
 - No sound of any kind. No storage, no popups, no forms, no links.
@@ -65,8 +75,9 @@ DESIGN_SCHEMA = {
         "html": {"type": "string"},
         "default_data_json": {"type": "string"},
         "data_notes": {"type": "string"},
+        "knobs_json": {"type": "string"},
     },
-    "required": ["html", "default_data_json", "data_notes"],
+    "required": ["html", "default_data_json", "data_notes", "knobs_json"],
     "additionalProperties": False,
 }
 
@@ -79,7 +90,10 @@ Let the box change only as far as it must to fit, and keep it snug.
 
 Make the change the streamer asked for and keep everything else as it is: same layout, same behaviour, same \
 look, unless the change calls for otherwise. Keep the same data keys with the same meaning, so the numbers on \
-screen carry over; only add a key if the change truly needs one. Return the complete new widget, not a patch."""
+screen carry over; only add a key if the change truly needs one. Keep the existing knobs with the same keys, so \
+what the streamer has already adjusted carries over, and if this change is the kind of thing they may want to adjust \
+again (a size, a colour, a wording), add a knob for it and make the new value its default. Return the complete new \
+widget, not a patch."""
 
 
 async def design_widget(
@@ -102,6 +116,8 @@ async def design_widget(
             f"<current_html>\n{previous.get('html', '')}\n</current_html>\n\n"
             f"<current_default_data>{json.dumps(previous.get('default_data') or {})}</current_default_data>\n\n"
             f"<current_data_notes>{previous.get('data_notes', '')}</current_data_notes>\n\n"
+            f"<current_knobs>{json.dumps(previous.get('knobs') or [])}</current_knobs>\n\n"
+            f"<knobs_as_the_streamer_has_set_them>{json.dumps(previous.get('knob_values') or {})}</knobs_as_the_streamer_has_set_them>\n\n"
             f"The change the streamer wants now: {change}"
         )
     if said:
@@ -186,7 +202,18 @@ def _read(response, name: str, description: str, raw: dict[str, Any] | None = No
         "html": html,
         "default_data": data,
         "data_notes": str(notes)[:600],
+        "knobs": _knobs(raw.get("knobs_json")),
     }
+
+
+def _knobs(text: Any) -> list[dict[str, Any]]:
+    """The knobs a design declares. A design with odd or missing knobs is still a good design: it just has fewer."""
+    from .looks import clean_knobs
+
+    try:
+        return clean_knobs(json.loads(text)) if isinstance(text, str) and text.strip() else []
+    except ValueError:
+        return []
 
 
 REVIEW_SCHEMA = {

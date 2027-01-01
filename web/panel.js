@@ -323,6 +323,41 @@
     },
     custom(rows, w) {
       rows.append(el("span", "summary", "Custom widget · " + JSON.stringify(w.data).slice(0, 120)));
+      // Knobs: what this design lets you adjust without a redesign. Each change is instant and free.
+      for (const knob of w.knobs || []) {
+        const now = (w.knob_values || {})[knob.key];
+        const label = el("label", "knob");
+        label.append(el("span", "", knob.label));
+        let input;
+        const set = (value) => send({ type: "custom.knob", id: w.id, knob: knob.key, value });
+        if (knob.type === "choice") {
+          input = document.createElement("select");
+          for (const option of knob.options) input.append(Object.assign(document.createElement("option"), { value: option, textContent: option }));
+          input.value = now;
+          input.addEventListener("change", () => set(input.value));
+        } else {
+          input = document.createElement("input");
+          if (knob.type === "number") {
+            Object.assign(input, { type: "range", min: knob.min, max: knob.max, step: knob.step, value: now });
+            input.addEventListener("change", () => set(Number(input.value)));
+          } else if (knob.type === "colour") {
+            Object.assign(input, { type: "color", value: now || "#39ff6a" });
+            input.addEventListener("change", () => set(input.value));
+          } else if (knob.type === "toggle") {
+            Object.assign(input, { type: "checkbox", checked: !!now });
+            input.addEventListener("change", () => set(input.checked));
+          } else {
+            Object.assign(input, { type: "text", maxLength: 60, value: now || "" });
+            input.addEventListener("change", () => set(input.value));
+          }
+        }
+        input.setAttribute("aria-label", knob.label);
+        label.append(input);
+        if (knob.type === "colour" && now) {
+          label.append(button("Theme colour", "small", "Follow the theme again", () => set("theme")));
+        }
+        rows.append(label);
+      }
     },
     trades(rows, w) {
       const open = w.trades.filter((t) => t.pct === null).map((t) => t.label);
@@ -468,12 +503,14 @@
 
   let waitingCount = 0;
   const previews = new Map(); // design id -> { row, frame, data, ready }
+  let panelTheme = {};
 
   addEventListener("message", (event) => {
     for (const entry of previews.values()) {
       if (!entry.frame || event.source !== entry.frame.contentWindow || !event.data) continue;
       if (event.data.type === "ready") {
-        event.source.postMessage({ type: "data", data: entry.data }, "*");
+        event.source.postMessage({ type: "theme", theme: panelTheme }, "*");
+        event.source.postMessage({ type: "data", data: entry.data, knobs: entry.knobs || {} }, "*");
       } else if (event.data.type === "size") {
         entry.frame.style.width = Math.max(40, Math.min(760, Number(event.data.width) || 0)) + "px";
         entry.frame.style.height = Math.max(30, Math.min(560, Number(event.data.height) || 0)) + "px";
@@ -491,6 +528,7 @@
       if (!response.ok) return;
       const design = await response.json();
       entry.data = design.data;
+      entry.knobs = design.knobs || {};
       entry.frame = window.ProducerFrame.create("Preview of " + design.name, design.html);
       entry.row.querySelector(".preview").append(entry.frame);
     } catch (err) {
@@ -1164,6 +1202,14 @@
     renderBrain(state.brain, state.voice);
     renderObs(state.obs, state.confirm);
     slots = state.slots;
+    if (state.theme) {
+      if (document.activeElement !== $("theme-preset")) $("theme-preset").value = state.theme.name === "your own" ? "" : state.theme.name;
+      if (document.activeElement !== $("theme-accent")) $("theme-accent").value = state.theme.variables["--green"];
+      for (const entry of previews.values()) {
+        if (entry.frame && entry.frame.contentWindow) entry.frame.contentWindow.postMessage({ type: "theme", theme: state.theme.variables }, "*");
+      }
+      panelTheme = state.theme.variables;
+    }
     fillSlots($("new-slot"));
     renderWidgets(state.widgets);
     renderStage(state.widgets, state.rects || {});
@@ -1267,6 +1313,8 @@
     const made = await post("/api/action", { type: "routine.create", when: $("routine-when").value, scene: $("routine-scene").value, steps: [step] });
     if (made) for (const id of ["routine-scene", "routine-target", "routine-amount", "routine-text"]) $(id).value = "";
   });
+  $("theme-preset").addEventListener("change", () => $("theme-preset").value && post("/api/action", { type: "theme.set", preset: $("theme-preset").value }));
+  $("theme-accent").addEventListener("change", () => post("/api/action", { type: "theme.set", accent: $("theme-accent").value }));
   $("recap-draft").addEventListener("click", () => post("/api/option", { name: "recap_draft" }));
   $("checklist-close").addEventListener("click", () => post("/api/option", { name: "checklist_clear" }));
   $("twitch-channel").addEventListener("change", () => post("/api/option", { name: "twitch_channel", value: $("twitch-channel").value }));

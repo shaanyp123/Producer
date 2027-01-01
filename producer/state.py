@@ -123,6 +123,7 @@ class Store:
         self.log: deque[dict[str, Any]] = deque(maxlen=MAX_LOG)
         self._deleted_design: dict[str, Any] | None = None
         self.on_log = None  # set by the server: called with each new Activity line
+        self.theme: dict[str, Any] | None = None   # the colours everything is drawn in; None means Producer's own
         self.rects: dict[str, list[int]] = {}  # widget id -> [left, top, width, height] on the 1920x1080 picture
         self._load()
 
@@ -134,6 +135,8 @@ class Store:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             widgets = data.get("widgets", {})
+            if isinstance(data.get("theme"), dict):
+                self.theme = data["theme"]
             if isinstance(widgets, dict):
                 self.widgets = {
                     key: w for key, w in widgets.items()
@@ -148,7 +151,7 @@ class Store:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"widgets": self.widgets}, indent=2), encoding="utf-8")
+        tmp.write_text(json.dumps({"widgets": self.widgets, "theme": self.theme}, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)
 
     # ---- views --------------------------------------------------------------
@@ -158,16 +161,23 @@ class Store:
         if widget["kind"] != "custom":
             return widget
         design = self.library.items.get(widget["template"], {})
+        from .looks import clean_knobs, knob_values
+
+        knobs = clean_knobs(design.get("knobs"))
         return {**widget, "html": design.get("html", ""), "data_notes": design.get("data_notes", ""),
-                "earlier_looks": len(design.get("history") or [])}
+                "earlier_looks": len(design.get("history") or []),
+                "knobs": knobs, "knob_values": knob_values(knobs, widget.get("knob_values"))}
 
     def overlay_view(self) -> dict[str, Any]:
         """What the stream sees: visible widgets only, nothing private."""
+        from .looks import theme_variables
+
         return {
             "type": "state",
             "widgets": [
                 self._with_design(w) for w in self.widgets.values() if w.get("visible", True)
             ],
+            "theme": theme_variables(self.theme),
         }
 
     def panel_view(self) -> dict[str, Any]:
@@ -178,6 +188,7 @@ class Store:
             "log": list(self.log),
             "undo": self._undo[-1]["label"] if self._undo else None,
             "slots": list(SLOTS),
+            "theme": {"name": (self.theme or {}).get("name", "producer"), "variables": self._theme_variables()},
             # Where each visible widget is on the 1920x1080 picture, as the overlay last measured it.
             "rects": {widget_id: rect[:4] for widget_id, rect in self.rects.items() if widget_id in self.widgets},
         }
@@ -263,6 +274,7 @@ class Store:
             "trade.remove": self._trade_remove,
             "trades.settings": self._trades_settings,
             "custom.show": self._custom_show,
+            "custom.knob": self._custom_knob,
             "custom.data": self._custom_data,
             "custom.forget": self._custom_forget,
         }
@@ -982,6 +994,52 @@ class Store:
         widget["data"] = merged
         shown = ", ".join(f"{k} = {json.dumps(v)[:40]}" for k, v in list(changes.items())[:4])
         return f"“{widget['title']}”: {shown}"
+
+    def _custom_knob(self, action: dict[str, Any]) -> str:
+        """Turn one knob on a designed widget. Instant, free, and undoable."""
+        from .looks import clean_knobs, knob_value, knob_values, step
+
+        widget = self._widget(action, "custom")
+        knobs = clean_knobs(self.library.items.get(widget["template"], {}).get("knobs"))
+        if not knobs:
+            raise ActionError(f"“{widget['title']}” has nothing adjustable. Ask for the change and it will be redesigned.")
+        wanted = str(action.get("knob") or "").strip().lower()
+        matches = [k for k in knobs if k["key"] == wanted or k["label"].lower() == wanted] or [
+            k for k in knobs if wanted and (wanted in k["label"].lower() or wanted in k["key"].replace("_", " "))]
+        if len(matches) != 1:
+            raise ActionError(f"“{widget['title']}” can adjust: " + ", ".join(k["label"] for k in knobs) + ".")
+        knob = matches[0]
+        values = dict(widget.get("knob_values") or {})
+        value = action.get("value")
+        word = str(value).strip().lower() if isinstance(value, str) else ""
+        if action.get("reset") or word == "reset":
+            values.pop(knob["key"], None)
+            widget["knob_values"] = values
+            return f"“{widget['title']}”: {knob['label']} back to how it was designed"
+        if knob["type"] == "number" and word in ("bigger", "more", "up", "larger", "higher", "smaller", "less", "down", "lower"):
+            new = step(knob, knob_values(knobs, values)[knob["key"]], word in ("bigger", "more", "up", "larger", "higher"))
+        else:
+            new = knob_value(knob, value)
+        values[knob["key"]] = new
+        widget["knob_values"] = values
+        shown = ("on" if new else "off") if knob["type"] == "toggle" else (f"{new:g}" if isinstance(new, float) else (new or "the theme's colour"))
+        return f"“{widget['title']}”: {knob['label']} is now {shown}"
+
+    def set_theme(self, preset: Any = None, accent: Any = None, second: Any = None) -> str:
+        """Change the colours every widget is drawn in. Can be undone."""
+        from .looks import theme
+
+        before = self.theme
+        self.theme = theme(preset, accent, second, current=self.theme)
+        did = f"Theme is now {self.theme['name']}" + (f" (accent {self.theme['accent']})" if self.theme["name"] == "your own" else "")
+        self.push_undo({"label": did, "widgets": copy.deepcopy(self.widgets), "theme": before or {}})
+        self._save()
+        return did
+
+    def _theme_variables(self) -> dict[str, str]:
+        from .looks import theme_variables
+
+        return theme_variables(self.theme)
 
     def _custom_forget(self, action: dict[str, Any]) -> str:
         design = self.library.find(action.get("template"))

@@ -32,8 +32,17 @@
   // Runs after the design's code: passes data in, reports the size out.
   const FRAME_BRIDGE = `
     addEventListener("message", (event) => {
-      if (event.source !== parent || !event.data || event.data.type !== "data") return;
-      try { if (typeof render === "function") render(event.data.data); } catch (e) {}
+      if (event.source !== parent || !event.data) return;
+      if (event.data.type === "theme") {
+        // The six theme colours, checked here again: only those names, only plain colour codes.
+        const theme = event.data.theme || {};
+        for (const name of ["--black", "--green-deep", "--green-edge", "--green", "--red", "--white"]) {
+          if (/^#[0-9a-fA-F]{6}$/.test(theme[name])) document.documentElement.style.setProperty(name, theme[name]);
+        }
+        return;
+      }
+      if (event.data.type !== "data") return;
+      try { if (typeof render === "function") render(event.data.data, event.data.knobs || {}); } catch (e) {}
       report();
     });
     const root = document.getElementById("root");

@@ -372,6 +372,17 @@ While you are streaming or recording, Producer watches a few things for you and 
 
 Each warning has two buttons: **Hide for 10 minutes**, and **Never on this scene** (for example, being muted on BRB on purpose). Switch a whole kind off under **Voice settings and cost → Private warnings**.
 
+## Themes and knobs: a new look without a new design
+
+**Themes.** Say **"switch to the gold theme"**, **"make everything blue"** or **"change the accent colour to purple"**, or use the **Theme** picker in the Widgets section. Every widget on stream, built-in and designed, changes together, at once, for free. There are five ready-made themes (Producer's dark green, Crimson, Ice, Gold, Violet), or name your own accent colour and the dark panel shades follow it. A colour too dark to read on stream is refused. "Go back to the normal colours" or Undo puts it back.
+
+**Knobs.** When Claude designs a widget it now also picks up to six things you are likely to want to adjust later: the size of the main graphic, a colour, a label, whether the title shows. Those are the widget's knobs.
+
+- Say **"make the flame bigger"**, **"turn the title off"**, **"make the bar purple"**. If a knob covers it, it happens instantly and costs nothing. If none does, the widget is redesigned as before (a few seconds, a few cents), and the redesign adds a knob for it so next time is instant.
+- The same knobs are in the control panel under the widget, as sliders, colour pickers, tick boxes and text boxes.
+- What you set survives a redesign and a restart.
+- Widgets designed before this version have no knobs until their next redesign. Ask for any change to one and it gets them.
+
 ## Dragging widgets into place
 
 In the control panel's Widgets section there is a small map of the stream picture with a box for each widget that is showing. **Drag a box** to move that widget; it lands on stream exactly where you drop it. Click a box and use the **arrow keys** to nudge it (hold Shift for bigger steps). The map shows positions only, not your stream. It needs the overlay to be open in OBS, since that is what measures where things are. Asking in words ("move the deaths counter to the top right") still works.

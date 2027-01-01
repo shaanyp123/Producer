@@ -219,6 +219,18 @@ TOOLS = [
                "text": {**_S, "description": "For remind_me: the reminder."}}, "required": ["do"]}},
            "remove": {**_S, "description": "To remove a routine instead: a few words of it, as the streamer described it."},
            "switch_off": {**_S, "description": "To switch a routine off without removing it: a few words of it."}}),
+    _tool("custom_widget_adjust", "Turn one of a custom widget's knobs: the things listed under its `adjustable`. Instant and free. "
+          "ALWAYS use this instead of custom_widget_restyle when a knob covers what was asked (“make the flame bigger”, “turn the title off”, "
+          "“make the bar purple”). Only restyle when no knob fits.",
+          {"widget": {**_S, "description": "The custom widget's name or id."}, "knob": {**_S, "description": "The knob's name, as listed."},
+           "value": {"description": "The new setting: a number, a colour name or #rrggbb, text, true/false, or one of its choices. "
+                                    "For a number knob you may also pass “bigger” or “smaller” when no amount was said."},
+           "reset": {**_B, "description": "True to put this knob back to how it was designed."}}, ["widget", "knob"]),
+    _tool("theme", "Change the colours EVERY widget is drawn in, at once and for free: a ready-made theme, or the streamer's own accent colour. "
+          "For “make everything blue”, “switch to the gold theme”, “change the accent colour to purple”, “go back to the normal colours”.",
+          {"preset": {"type": "string", "enum": ["producer", "crimson", "ice", "gold", "violet"], "description": "producer is the normal dark green."},
+           "accent_colour": {**_S, "description": "Their own main accent: a plain colour name or #rrggbb."},
+           "second_colour": {**_S, "description": "Their own second accent (used for losses, warnings, the second team)."}}),
     _tool("market_ticker", "Show a scrolling market ticker on stream for ticker symbols the streamer names (“put up a ticker with SPY, NVDA and Tesla”), "
           "or change which symbols it shows. Prices come from TradingView and are delayed for US stocks. Only ever the symbols they name. "
           "To hide or remove it use widget_change or widget_remove.",
@@ -329,6 +341,10 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         if g("switch_off"):
             return {"type": "routine.switch", "id": g("switch_off"), "on": False}
         return {"type": "routine.create", "when": g("when"), "steps": g("steps"), "scene": g("scene")}
+    if name == "custom_widget_adjust":
+        return {"type": "custom.knob", "id": g("widget"), "knob": g("knob"), "value": g("value"), "reset": g("reset")}
+    if name == "theme":
+        return {"type": "theme.set", "preset": g("preset"), "accent": g("accent_colour"), "second": g("second_colour")}
     if name == "market_ticker":
         return {"type": "ticker.show", "symbols": g("symbols"), "slot": g("position")}
     if name == "stream_recap":
@@ -383,6 +399,13 @@ def _summary(widget: dict[str, Any]) -> dict[str, Any]:
         out["text"] = widget["text"]
     elif kind == "custom":
         out.update(data=widget.get("data"), data_notes=widget.get("data_notes", ""), earlier_looks_kept=widget.get("earlier_looks", 0))
+        if widget.get("knobs"):
+            # What can be adjusted instantly, with the current setting and what each accepts.
+            values = widget.get("knob_values") or {}
+            out["adjustable"] = [
+                {"knob": k["label"], "now": values.get(k["key"], k["default"]),
+                 **({"from": k["min"], "to": k["max"]} if k["type"] == "number" else {"one_of": k["options"]} if k["type"] == "choice" else {"kind": k["type"]})}
+                for k in widget["knobs"]]
     elif kind == "trades":
         out["open_trades"] = [f"{t['label']} @ {t['entry']:g}" for t in widget["trades"] if t["exit"] is None]
         out["record"] = f"{widget['wins']}W-{widget['losses']}L"
@@ -706,8 +729,12 @@ class Brain:
         self.designing = old["name"]
         await self.core.notify()
         try:
+            # What the streamer has already adjusted by hand goes along, so a redesign keeps it.
+            set_by_hand = next((w.get("knob_values") for w in store.widgets.values()
+                                if w["kind"] == "custom" and w.get("template") == old["id"] and w.get("knob_values")), None)
             design, response = await design_widget(
-                self.client, old["name"], old.get("description", ""), old, change, said=self._said, taste=self._taste()
+                self.client, old["name"], old.get("description", ""), {**old, "knob_values": set_by_hand or {}}, change,
+                said=self._said, taste=self._taste()
             )
         finally:
             self.designing = None

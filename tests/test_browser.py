@@ -20,12 +20,19 @@ def test_widgets_show_a_hostile_one_reaches_nothing_and_other_websites_are_refus
     out = json.loads(result.stdout.strip().splitlines()[-1])
     assert "error" not in out, out
     # Our own pages work as before.
-    assert out["overlayFrames"] == 2 and out["honestText"] == "HONEST 7"
+    assert out["overlayFrames"] == 3 and out["honestText"] == "HONEST 7"
     assert out["panelPost"] == 200 and out["panelHasState"] and out["overlayGotUpdate"]
     # Dragging a widget on the panel's map puts it there on the stream, to within a couple of pixels.
     assert all(abs(moved - expected) <= 3 for moved, expected in zip(out["dragMovedBy"], out["dragExpected"])), (out["dragMovedBy"], out["dragExpected"])
     # A hostile widget tried to fetch, load a picture, move the page, open the panel's connection,
     # send a command, and finally send itself to another address. Nothing got out or in.
+    # Knobs: the panel's slider resized the drawing; text arrived as text; the toggle hid the title.
+    assert out["knobBefore"]["width"] == 80 and out["knobAfter"]["width"] == 200
+    assert out["knobAfter"]["caption"] == "<img src=x onerror=alert(1)>" and out["imgInFrame"] == 0 and out["knobAfter"]["title"] == "none"
+    # Themes: one change recoloured the overlay's own widgets and the inside of a locked frame.
+    assert out["builtInBefore"] == "#39ff6a" and out["builtInAfter"] == "#5ecbff" and out["themeStatus"] == 200
+    assert out["knobBefore"]["bar"] == "rgb(57, 255, 106)" and out["themeAfter"]["bar"] == "rgb(94, 203, 255)"
+    assert out["badTheme"] == 400
     assert out["requestsThatReachedOutside"] == []
     assert not out["pwnedCreated"] and out["obsstudioInFrame"] == "undefined"
     # Another website cannot command Producer or listen to it.

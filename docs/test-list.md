@@ -99,6 +99,16 @@ You should see: **Your last stream** in the control panel, with length, scenes, 
 | 9.2 | Say **"change the ticker to Bitcoin and SPY"**, then **"hide the ticker"** | It changes, then goes. |
 | 9.3 | In a Dota bot match with the replay buffer on, get three kills within about 18 seconds of each other | About six seconds after the last kill, Activity says it saved a clip "(by itself, because you got a triple kill)". |
 
+## 10. Themes and knobs
+
+| # | Do this | You should see |
+|---|---|---|
+| 10.1 | Say **"switch to the ice theme"** | Every widget turns blue at once. Spending doesn't go up. **"Undo"** puts it back. |
+| 10.2 | Pick a colour with **or your own accent** in the Widgets section | Everything follows it, with dark panels to match. |
+| 10.3 | Ask for a new designed widget (for example "make me a win streak widget with a flame") | Under it in the control panel there are now sliders or pickers: its knobs. |
+| 10.4 | Say **"make the flame bigger"** | It grows instantly, with no "designing" wait and no cost. This is the part that depends on the real Claude choosing the knob over a redesign, so tell me if it redesigns instead. |
+| 10.5 | Drag a knob's slider in the control panel | The widget changes on stream as you let go. |
+
 ## What it costs
 
 - Everything in parts 1, 3, 4, 5, 6 and the recap itself: free. It runs on your PC.
@@ -109,7 +119,6 @@ You should see: **Your last stream** in the control panel, with length, scenes, 
 ## Not built yet, and why
 
 - **Safer updates** (checking each download against a signed list, and one-click "go back"), and **pinning exact versions** of the pieces Producer installs. These change how installing and updating work, so I want your PC in the loop while I do them.
-- **Knobs and themes for designed widgets** (change a colour or size without a redesign). Left until the multi-step fix (1.4) is proven against the real Claude, since it builds on the same part.
 - **A saved set of your real requests to re-test against** after every change. It needs real requests from your sessions to be worth anything; I can start collecting once you've used this version.
 
 ## Decisions you've made

@@ -629,7 +629,10 @@ def create_app(
         """The design itself, for the control panel to show in the same locked frame the overlay uses."""
         try:
             design = waiting_design((await read_json(request)).get("id"))
-            return {"name": design["name"], "html": design["html"], "data": design.get("default_data") or {}}
+            from .looks import clean_knobs, knob_values
+
+            return {"name": design["name"], "html": design["html"], "data": design.get("default_data") or {},
+                    "knobs": knob_values(clean_knobs(design.get("knobs")), {})}
         except ActionError as err:
             return refused(err)
 
