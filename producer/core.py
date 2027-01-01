@@ -33,6 +33,8 @@ class Core:
         self.store = store
         self.obs = obs
         self.chat: Any = None       # set by the server: live chat, read as data
+        self.paused = False         # the panic button: True means "do nothing by yourself"
+        self.on_pause: list[Any] = []
         self.routines: Any = None   # set by the server: "when this happens, do that"
         self.after_undo: list[Any] = []
         self.recap: Any = None      # set by the server: the summary of the last stream
@@ -62,6 +64,21 @@ class Core:
             self.pending = None
         return self.pending
 
+    async def set_paused(self, on: bool) -> str:
+        """The panic button. While on, Producer does only what you ask: nothing by itself.
+
+        Switching it on also withdraws anything waiting for an answer (a stream Confirm,
+        suggestions), so nothing left over can be clicked by accident afterwards.
+        """
+        self.paused = on
+        if on:
+            self.pending = None
+        for listener in self.on_pause:
+            listener(on)
+        await self.notify()
+        return ("Paused. Producer will only do what you ask until you resume. Routines, suggestions, watching, trackers, "
+                "automatic clips and alerts are all off.") if on else "Resumed. Producer is doing things by itself again."
+
     async def notify(self) -> None:
         if self.broadcast:
             await self.broadcast()
@@ -84,7 +101,7 @@ class Core:
         if not isinstance(action, dict):
             raise ActionError("That request was not understood.")
         kind = str(action.get("type", ""))
-        if automatic and (kind in ("obs.stream", "undo", "twitch.title", "twitch.clip", "recap.draft", "widget.remove") or kind.startswith("routine.")):
+        if automatic and (kind in ("obs.stream", "undo", "twitch.title", "twitch.clip", "recap.draft", "widget.remove", "pause.set") or kind.startswith("routine.")):
             raise ActionError("Producer never does that by itself.")
         if automatic and kind == "obs.clip":
             action = {**action, "clip_only": True}      # by itself, a clip is a saved file and nothing more: no Twitch marker
@@ -94,6 +111,8 @@ class Core:
                 for listener in self.after_undo:
                     listener()
                 return did
+            if kind == "pause.set":
+                return await self.set_paused(bool(action.get("on", True)))
             if kind == "theme.set":
                 return self.store.set_theme(action.get("preset"), action.get("accent"), action.get("second"))
             if kind == "ticker.show":

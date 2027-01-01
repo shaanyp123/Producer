@@ -113,6 +113,10 @@ def quick_action(text: str, core: Core) -> dict[str, Any] | None:
     def whole(pattern: str) -> re.Match[str] | None:
         return re.fullmatch(pattern, said)
 
+    if whole(r"panic|pause everything|stop everything|stop doing (?:things|stuff|anything) (?:by yourself|on your own)|hands off"):
+        return {"type": "pause.set", "on": True}
+    if whole(r"resume(?: everything)?|unpause(?: everything)?|carry on|you can carry on|hands back on"):
+        return {"type": "pause.set", "on": False}
     if whole(r"undo(?: that| it| the last (?:one|thing))?|take that back"):
         return {"type": "undo"}
 

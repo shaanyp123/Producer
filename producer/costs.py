@@ -63,6 +63,8 @@ class Costs:
         self.months: dict[str, dict[str, dict[str, float]]] = {}
         self.session: dict[str, dict[str, float]] = {}
         self.limit: float | None = None
+        self.session_limit: float | None = None     # the most to spend in one run of Producer (one stream)
+        self.paused = lambda: False                  # set by the server: True while "pause everything" is on
         self._load()
 
     def _load(self) -> None:
@@ -76,6 +78,8 @@ class Costs:
             return
         limit = data.get("limit")
         self.limit = float(limit) if isinstance(limit, (int, float)) and not isinstance(limit, bool) and limit > 0 else None
+        per_run = data.get("session_limit")
+        self.session_limit = float(per_run) if isinstance(per_run, (int, float)) and not isinstance(per_run, bool) and per_run > 0 else None
         for month, features in (data.get("months") or {}).items():
             if isinstance(features, dict):
                 self.months[str(month)] = {
@@ -90,7 +94,7 @@ class Costs:
             del self.months[old]
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"limit": self.limit, "months": self.months}, indent=1), encoding="utf-8")
+        tmp.write_text(json.dumps({"limit": self.limit, "session_limit": self.session_limit, "months": self.months}, indent=1), encoding="utf-8")
         os.replace(tmp, self.path)
 
     def _month(self) -> str:
@@ -112,13 +116,27 @@ class Costs:
         self.limit = limit if limit and limit > 0 else None
         self._save()
 
+    def set_session_limit(self, limit: float | None) -> None:
+        self.session_limit = limit if limit and limit > 0 else None
+        self._save()
+
+    def session_total(self) -> float:
+        return sum(row["usd"] for row in self.session.values())
+
     @property
     def over_limit(self) -> bool:
         return self.limit is not None and self.month_total() >= self.limit
 
+    @property
+    def over_session(self) -> bool:
+        return self.session_limit is not None and self.session_total() >= self.session_limit
+
     def allowed(self, feature: str) -> bool:
-        """False once the monthly limit is reached, for the things Producer does by itself."""
-        return not (feature in AUTOMATIC and self.over_limit)
+        """False for the things Producer does by itself once a limit is reached, or while everything is paused.
+
+        What the streamer asks for directly is never stopped here.
+        """
+        return not (feature in AUTOMATIC and (self.over_limit or self.over_session or self.paused()))
 
     def view(self) -> dict[str, Any]:
         month = self.months.get(self._month(), {})
@@ -136,4 +154,6 @@ class Costs:
             "session_total": round(sum(r["usd"] for r in self.session.values()), 4),
             "limit": self.limit,
             "over_limit": self.over_limit,
+            "session_limit": self.session_limit,
+            "over_session": self.over_session,
         }

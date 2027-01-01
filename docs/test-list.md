@@ -127,6 +127,14 @@ The update that brings this in is still installed the old way, so the protection
 | 11.2 | Leave Producer running for a minute, then look in the Producer folder under `.venv` | A file called `known-good.txt` listing the parts and their versions. |
 | 11.3 | After the next update I send | A **Go back to the previous version** button beside the update buttons. Click it once: Producer restarts on the version before, and the version shown under Settings and updates changes back. Then update again. |
 
+## 12. Panic button, stream limit, and the overlay fixing itself
+
+| # | Do this | You should see |
+|---|---|---|
+| 12.1 | With a routine set up (part 6), click **Pause everything Producer does by itself**, then do the thing that sets the routine off | Nothing happens by itself. "Add a death" still works. Click **Resume** and the routine works again. |
+| 12.2 | Say **"panic"** | The same pause, with the red note at the top of the control panel. |
+| 12.3 | Close OBS and Producer. Open **OBS first**, then Producer | The overlay is blank at first. Within about half a minute Activity says it refreshed the overlay for you, and widgets appear. |
+
 ## What it costs
 
 - Everything in parts 1, 3, 4, 5, 6 and the recap itself: free. It runs on your PC.

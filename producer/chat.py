@@ -188,6 +188,8 @@ class Chat:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
+        if self.core.paused:
+            return               # "pause everything" is on: noted in the list, not shown on stream
         if self._alerts is None:
             self._alerts = asyncio.Queue(maxsize=30)
         if self._alerts.full():

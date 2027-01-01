@@ -25,6 +25,12 @@
   <div id="alerts"></div>
 </section>
 
+<section id="pause-section" class="pause-bar">
+  <button id="pause-on" class="btn danger" type="button">Pause everything Producer does by itself</button>
+  <span id="pause-note" class="hint">A panic button. Your own requests still work.</span>
+  <button id="pause-off" class="btn primary" type="button" hidden>Resume</button>
+</section>
+
 <section id="checklist-section" class="heads-up checklist" hidden>
   <h2>Pre-stream check <span class="hint">(only you see this)</span></h2>
   <div id="checklist"></div>
@@ -260,6 +266,9 @@
     <label for="spend-limit">Monthly limit in dollars <span class="hint">(empty for none)</span></label>
     <input id="spend-limit" type="number" min="1" max="10000" step="1" inputmode="decimal">
     <button class="btn">Save limit</button>
+    <label for="spend-session">Limit for one stream <span class="hint">(since Producer started; empty for none)</span></label>
+    <input id="spend-session" type="number" min="0.1" max="10000" step="0.1" inputmode="decimal">
+    <button id="spend-session-save" class="btn" type="button">Save</button>
   </form>
   <p class="hint">Estimates from what Claude reports for each answer, so they can differ slightly from your bill. If you set a limit and reach it, the things Producer does by itself pause until next month; anything you ask for directly still works.</p>
 </section>

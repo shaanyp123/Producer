@@ -47,6 +47,8 @@ class Autonomy:
         self.notify: Callable[[], Awaitable[None]] | None = None    # set by the server
         self._load()
 
+    paused = staticmethod(lambda: False)      # set by the server: True while "pause everything" is on
+
     def _load(self) -> None:
         if not self.path or not self.path.exists():
             return
@@ -126,7 +128,7 @@ class Autonomy:
         `run` does it and returns a line saying what was done. Returns "off", "suggested" or "done".
         """
         level = self.level(behaviour)
-        if level == "off":
+        if level == "off" or self.paused():
             return "off"
         if level == "suggest":
             self._expire()

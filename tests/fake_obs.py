@@ -95,6 +95,13 @@ class FakeObs:
             return False, "No scene item found.", []
         if kind == "GetSpecialInputs":
             return True, {"desktop1": "Desktop Audio", "desktop2": None, "mic1": "Blue Yeti", "mic2": None, "mic3": None, "mic4": None}, []
+        if kind == "GetInputList" and d.get("inputKind") == "browser_source":
+            return True, {"inputs": [{"inputName": name, "inputKind": "browser_source"} for name in getattr(self, "browser_sources", {})]}, []
+        if kind == "GetInputSettings" and d.get("inputName") in getattr(self, "browser_sources", {}):
+            return True, {"inputSettings": {"url": self.browser_sources[d["inputName"]]}}, []
+        if kind == "PressInputPropertiesButton":
+            self.pressed = getattr(self, "pressed", []) + [(d.get("inputName"), d.get("propertyName"))]
+            return True, {}, []
         if kind == "GetInputList":
             return True, {"inputs": [
                 {"inputName": "Desktop Audio", "inputKind": "wasapi_output_capture"},

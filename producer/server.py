@@ -200,6 +200,8 @@ def create_app(
     events = Events()
     helpers = Helpers(core, config, events)
     core.helpers = helpers
+    helpers.overlay_count = lambda: len(hub.overlays)
+    helpers.overlay_address = f":{port}/overlay"
     helpers.extra_checks += [
         lambda: ("The overlay page is open in OBS", "yes" if hub.overlays else "no",
                  "" if hub.overlays else "OBS hasn't loaded the overlay. Check the Browser source's address ends in /overlay."),
@@ -213,6 +215,17 @@ def create_app(
     recap = Recap(core, events, data_dir / "recaps" if data_dir else None)
     core.recap = recap
     brain.quick = lambda: bool(config["quick_commands"])
+    # The panic button. Kept in the settings, so it is still on after a restart until you resume.
+    core.paused = bool(config["paused"])
+    costs.paused = lambda: core.paused
+    autonomy.paused = lambda: core.paused
+
+    def paused_changed(on: bool) -> None:
+        config.set("paused", bool(on))
+        if on:
+            autonomy.suggestions.clear()
+    core.on_pause.append(paused_changed)
+    core.panel_extras["paused"] = lambda: core.paused
     core.recap_draft = lambda: recap.draft(brain.client, brain._count, FAST_MODEL)
     core.panel_extras["recap"] = recap.view
     chat = Chat(core, config, events)
@@ -624,10 +637,14 @@ def create_app(
     @app.post("/api/costs")
     async def costs_route(request: Request):
         try:
-            limit = (await read_json(request)).get("limit")
+            body = await read_json(request)
+            limit = body.get("session_limit") if "session_limit" in body else body.get("limit")
             if limit is not None and (isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 < limit <= 10000):
                 raise ActionError("Type a number of dollars, or leave it empty for no limit.")
-            costs.set_limit(limit)
+            if "session_limit" in body:
+                costs.set_session_limit(limit)
+            else:
+                costs.set_limit(limit)
             await hub.broadcast()
             return {"did": "Saved."}
         except ActionError as err:

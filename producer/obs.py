@@ -311,6 +311,24 @@ class ObsClient:
                 found += await self._screen_sources(name, depth + 1, bool(item.get("isGroup")))
         return list(dict.fromkeys(found))
 
+    async def refresh_browser_sources(self, address_part: str) -> list[str]:
+        """Press "Refresh" on every Browser source whose address contains `address_part`. Returns their names.
+
+        The same as clicking Refresh cache of current page in the source's properties. Used only
+        on Producer's own overlay source, when OBS is showing it but the page never loaded.
+        """
+        done: list[str] = []
+        inputs = await self.request("GetInputList", {"inputKind": "browser_source"})
+        for item in inputs.get("inputs", []):
+            name = str(item.get("inputName") or "")
+            if not name or str(item.get("inputKind") or "browser_source") != "browser_source":
+                continue
+            settings = (await self.request("GetInputSettings", {"inputName": name})).get("inputSettings") or {}
+            if address_part in str(settings.get("url") or ""):
+                await self.request("PressInputPropertiesButton", {"inputName": name, "propertyName": "refreshnocache"})
+                done.append(name)
+        return done
+
     async def health(self) -> dict[str, Any] | None:
         """OBS's own running totals: frames it failed to draw, encode or send, and disk space. None if they can't be had."""
         try:

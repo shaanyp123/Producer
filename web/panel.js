@@ -1212,6 +1212,11 @@
     total.append(el("td", "", "Total"), el("td", "", money(costs.session_total)), el("td", "", money(costs.month_total)), el("td", "", ""));
     $("spend-table").replaceChildren(head, ...rows, total);
     if (document.activeElement !== $("spend-limit")) $("spend-limit").value = costs.limit || "";
+    if (document.activeElement !== $("spend-session")) $("spend-session").value = costs.session_limit || "";
+    if (costs.over_session && !costs.over_limit) {
+      $("spend-warning").hidden = false;
+      $("spend-warning").textContent = "This stream's limit is reached. Watching, trackers, learning and design checks are paused until Producer is restarted. What you ask for directly still works.";
+    }
   }
 
   function render(state) {
@@ -1239,6 +1244,12 @@
     if (state.dota) renderDota(state.dota);
     if (state.chat) renderChat(state.chat);
     if (state.recap) renderRecap(state.recap);
+    $("pause-section").classList.toggle("is-paused", !!state.paused);
+    $("pause-on").hidden = !!state.paused;
+    $("pause-off").hidden = !state.paused;
+    $("pause-note").textContent = state.paused
+      ? "PAUSED. Producer is doing nothing by itself: no routines, suggestions, watching, trackers, automatic clips or alerts. What you ask for still works."
+      : "A panic button. Your own requests still work.";
     if (state.selftest) renderSelfTest(state.selftest);
     if (state.routines) renderRoutines(state.routines);
     if (state.helpers) renderHelpers(state.helpers);
@@ -1336,6 +1347,12 @@
   $("theme-preset").addEventListener("change", () => $("theme-preset").value && post("/api/action", { type: "theme.set", preset: $("theme-preset").value }));
   $("theme-accent").addEventListener("change", () => post("/api/action", { type: "theme.set", accent: $("theme-accent").value }));
   $("selftest-run").addEventListener("click", () => post("/api/selftest", { claude: $("selftest-claude").checked }));
+  $("pause-on").addEventListener("click", () => post("/api/action", { type: "pause.set", on: true }));
+  $("pause-off").addEventListener("click", () => post("/api/action", { type: "pause.set", on: false }));
+  $("spend-session-save").addEventListener("click", () => {
+    const value = $("spend-session").value.trim();
+    post("/api/costs", { session_limit: value === "" ? null : Number(value) });
+  });
   $("recap-draft").addEventListener("click", () => post("/api/option", { name: "recap_draft" }));
   $("checklist-close").addEventListener("click", () => post("/api/option", { name: "checklist_clear" }));
   $("twitch-channel").addEventListener("change", () => post("/api/option", { name: "twitch_channel", value: $("twitch-channel").value }));

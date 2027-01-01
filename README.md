@@ -155,6 +155,8 @@ The **Spending** box shows what each feature has cost, since Producer started an
 
 You can set a **monthly limit** (it is off unless you set one). If the month's total reaches it, the things Producer does by itself (watching, trackers, learning, checking new designs) pause until next month. Anything you ask for directly keeps working, so you are never locked out mid-stream.
 
+You can also set a **limit for one stream** (counted from when Producer started). When it is reached, the things Producer does by itself (watching, trackers, learning, design checks) stop until the next start. What you ask for directly is never stopped by either limit.
+
 ## Seeing the stream
 
 Producer can see what OBS is sending out, which is the same picture your viewers get. It never looks at your other monitor, a window, or the control panel. Set it under **Voice settings and cost → Seeing the stream**:
@@ -415,6 +417,16 @@ The limits, on purpose:
 - **Every run is written in Activity**, with which routine and why. They never run silently.
 - **Undo teaches it.** If you undo what a routine just did twice running, it switches itself off and tells you. The panel shows how often each has run and been undone.
 - Routines can't set each other off in a loop, and the same one waits ten seconds before running again.
+
+## The panic button
+
+At the top of the control panel: **Pause everything Producer does by itself**. Or say **"pause everything"** or just **"panic"**. From that moment Producer does only what you ask. Routines, suggestions, watching the stream, trackers, automatic clips and alerts all stop, and anything waiting for an answer (a stream Confirm, a suggestion) is withdrawn so it can't be clicked by accident later. Your stream, OBS and what's on screen are not touched, and your own requests, hotkeys and buttons work as normal.
+
+It stays paused, even across a restart, until you click **Resume** or say **"resume"**. Nothing Producer does by itself can switch it back on.
+
+## The overlay fixes itself in OBS
+
+If you open OBS before Producer, OBS's Browser source tries to load the overlay when nothing is there and stays blank. Producer now notices when OBS is connected but no overlay has loaded for about 20 seconds, and presses **Refresh** on that Browser source for you. It only ever does this to a source pointing at its own overlay, at most once every two minutes, and it says so in Activity.
 
 ## Reminders and the pre-stream check
 

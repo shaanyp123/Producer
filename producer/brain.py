@@ -226,6 +226,10 @@ TOOLS = [
            "value": {"description": "The new setting: a number, a colour name or #rrggbb, text, true/false, or one of its choices. "
                                     "For a number knob you may also pass “bigger” or “smaller” when no amount was said."},
            "reset": {**_B, "description": "True to put this knob back to how it was designed."}}, ["widget", "knob"]),
+    _tool("pause_everything", "The panic button: stop Producer doing ANYTHING by itself (routines, suggestions, watching the stream, trackers, "
+          "automatic clips, alerts) until told to resume. For “pause everything”, “stop doing things on your own”, “panic”, and “resume”, “carry on”. "
+          "It does not touch the stream, OBS or what is on screen.",
+          {"resume": {**_B, "description": "True to switch automatic behaviour back on."}}),
     _tool("theme", "Change the colours EVERY widget is drawn in, at once and for free: a ready-made theme, or the streamer's own accent colour. "
           "For “make everything blue”, “switch to the gold theme”, “change the accent colour to purple”, “go back to the normal colours”.",
           {"preset": {"type": "string", "enum": ["producer", "crimson", "ice", "gold", "violet"], "description": "producer is the normal dark green."},
@@ -343,6 +347,8 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "routine.create", "when": g("when"), "steps": g("steps"), "scene": g("scene")}
     if name == "custom_widget_adjust":
         return {"type": "custom.knob", "id": g("widget"), "knob": g("knob"), "value": g("value"), "reset": g("reset")}
+    if name == "pause_everything":
+        return {"type": "pause.set", "on": not g("resume")}
     if name == "theme":
         return {"type": "theme.set", "preset": g("preset"), "accent": g("accent_colour"), "second": g("second_colour")}
     if name == "market_ticker":

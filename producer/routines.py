@@ -206,6 +206,8 @@ class Routines:
         return True
 
     def _happened(self, event: dict[str, Any]) -> None:
+        if self.core.paused:
+            return                        # "pause everything" is on
         due = [r for r in self._all() if self._matches(r, event)]
         if due:
             try:

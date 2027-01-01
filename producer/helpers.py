@@ -46,6 +46,8 @@ BLACK_CHECKS = 2                 # this many checks in a row (4 seconds)
 
 SNOOZE_SECONDS = 10 * 60
 
+OVERLAY_GRACE = 20.0       # seconds with no overlay page connected before trying a refresh
+REPAIR_EVERY = 120.0       # and at most this often
 MAX_REMINDERS = 20
 MAX_REMINDER_MINUTES = 12 * 60
 
@@ -81,6 +83,11 @@ class Helpers:
         self._fine_since: dict[str, float] = {}
         self._black = 0
         self._was: dict[str, Any] = {}
+        # Set by the server: how many overlay pages are connected, and the overlay's address as OBS has it.
+        self.overlay_count: Callable[[], int] | None = None
+        self.overlay_address = ""
+        self._overlay_gone = 0.0
+        self._last_repair = 0.0
         self.checklist: list[dict[str, str]] = []         # the last pre-stream check, for the control panel
         self.extra_checks: list[Callable[[], tuple[str, str, str]]] = []   # added by the server: (what, state, note)
         self._heard_mic = 0.0
@@ -190,6 +197,7 @@ class Helpers:
         obs = self.core.obs
         changed = self._notice_changes()
         changed |= self._due_reminders()
+        await self._repair_overlay()
         if not self.live():
             self._health.clear()
             self._black = 0
@@ -286,6 +294,33 @@ class Helpers:
             return self._raise("black", "picture", f"Your stream is showing a black picture on “{self.core.obs.current_scene}”.",
                                "Check the game or window capture in OBS. If this scene is meant to be black, choose “Never on this scene”.")
         return self._clear("black") if not black else False
+
+    # ---- the overlay repairing itself ------------------------------------------------
+    #
+    # If OBS was opened before Producer, its Browser source tried to load the overlay when
+    # nothing was there, and it stays blank until someone clicks Refresh. So: when OBS is
+    # connected but no overlay page has been connected for a while, Producer presses that
+    # Refresh button itself. Only on a Browser source that points at its own overlay, at
+    # most once every two minutes, and it says so in Activity.
+
+    async def _repair_overlay(self) -> None:
+        obs, now = self.core.obs, self.now()
+        if self.overlay_count is None or not self.overlay_address or not obs.connected or self.overlay_count() > 0 or self.core.paused:
+            self._overlay_gone = 0.0
+            return
+        if not self._overlay_gone:
+            self._overlay_gone = now
+            return
+        if now - self._overlay_gone < OVERLAY_GRACE or now - self._last_repair < REPAIR_EVERY:
+            return
+        self._last_repair = now
+        try:
+            names = await obs.refresh_browser_sources(self.overlay_address)
+        except Exception:
+            return                        # OBS wouldn't say; try again later
+        if names:
+            self.core.store.add_log(f"The overlay wasn't loaded in OBS, so I refreshed “{names[0]}” for you.", source="helper")
+            await self.core.notify()
 
     # ---- reminders ----------------------------------------------------------------
     #

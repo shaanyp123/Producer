@@ -263,3 +263,7 @@ body { padding-top: 22px; }
 .knob { display: inline-flex; gap: 6px; align-items: center; margin: 4px 12px 0 0; font-size: 13px; font-weight: 700; }
 .knob input[type="range"] { width: 120px; }
 .knob input[type="text"] { width: 140px; }
+
+.pause-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.pause-bar.is-paused { border: 2px solid var(--red); }
+.pause-bar.is-paused .hint { color: var(--red); font-weight: 800; }
