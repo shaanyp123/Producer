@@ -284,6 +284,10 @@
       node.append(frame);
     },
     update(node, widget) {
+      const top = String(widget.slot || "").startsWith("top");
+      node.classList.toggle("at-top", top);
+      node.classList.toggle("at-bottom", !top);
+      node._edge = top ? "top" : "bottom";
       const wanted = tickerAddress(widget.symbols || []);
       const frame = node.querySelector("iframe");
       tickerFrames.set(frame.contentWindow, 0);
@@ -398,7 +402,8 @@
         node._kind = widget.kind;
         shown.set(widget.id, node);
       }
-      const slot = document.querySelector('.slot[data-slot="' + widget.slot + '"]');
+      // A ticker strip belongs to a whole edge of the picture, not to a corner, so it sits on the page itself.
+      const slot = widget.kind === "ticker" ? document.getElementById("stage") : document.querySelector('.slot[data-slot="' + widget.slot + '"]');
       if (slot && node.parentNode !== slot) slot.append(node);
       node.style.translate = (widget.dx || 0) + "px " + (widget.dy || 0) + "px"; // fine placement
       node.style.scale = String(widget.scale || 1); // overall size; grows away from the widget's corner
@@ -407,6 +412,10 @@
         (widget.slot.startsWith("bottom") ? "bottom" : "top");
       renderer.update(node, widget);
     }
+    // Make room along whichever edge a ticker strip is showing on.
+    const edges = [...shown.entries()].filter(([id, node]) => seen.has(id) && node._kind === "ticker").map(([, node]) => node._edge);
+    document.body.classList.toggle("ticker-bottom", edges.includes("bottom"));
+    document.body.classList.toggle("ticker-top", edges.includes("top"));
     for (const [id, node] of shown) {
       if (seen.has(id)) continue;
       shown.delete(id);
