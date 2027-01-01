@@ -708,6 +708,7 @@
     $("approve-new").textContent = approve ? "On — turn off" : "Off — turn on";
     $("approve-new").onclick = () => post("/api/option", { name: "approve_new_widgets", on: !approve });
     if (document.activeElement !== $("brain-model")) $("brain-model").value = options.brain_model || "fast";
+    if (document.activeElement !== $("quick-commands")) $("quick-commands").checked = options.quick_commands !== false;
     if (document.activeElement !== $("notes") && !notesDirty) $("notes").value = options.notes || "";
     if (!update) {
       $("update-status").textContent = "Updates aren't available in this copy.";
@@ -1207,6 +1208,7 @@
   $("vision-seconds").addEventListener("change", () =>
     post("/api/option", { name: "vision_seconds", value: Number($("vision-seconds").value) })
   );
+  $("quick-commands").addEventListener("change", () => post("/api/option", { name: "quick_commands", on: $("quick-commands").checked }));
   $("brain-model").addEventListener("change", () =>
     post("/api/option", { name: "brain_model", value: $("brain-model").value })
   );

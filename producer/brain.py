@@ -20,6 +20,7 @@ from typing import Any
 import anthropic
 
 from .core import Core
+from .quick import quick_action
 from .costs import Costs
 from .memory import Memory, MemoryError
 from .designer import design_widget, review_widget
@@ -447,6 +448,9 @@ class Brain:
         self.notes = lambda: ""
         self.add_note = lambda text: None
         self.smart = lambda: False
+        # Set by the server: True when simple requests may be handled on this PC without Claude.
+        self.quick = lambda: False
+        self.quick_count = 0
         self._recent: deque[tuple[float, str, str]] = deque(maxlen=6)
         self._said = ""
         self._lock = asyncio.Lock()
@@ -479,6 +483,7 @@ class Brain:
             "waiting": self.waiting,
             "cost": round(self.cost, 4),
             "requests": self.requests,
+            "quick": self.quick_count,
         }
 
     # ---- one request --------------------------------------------------------
@@ -502,7 +507,13 @@ class Brain:
             self._said = text
             await self.core.notify()
             try:
-                did = await self._ask_claude(text)
+                action = quick_action(text, self.core) if self.quick() else None
+                if action is not None:
+                    # Unmistakable and simple: done here, at once, without Claude.
+                    did = await self.core.execute(action)
+                    self.quick_count += 1
+                else:
+                    did = await self._ask_claude(text)
             except _Unreachable as err:
                 did = await self._offline(text, str(err))
             except ActionError as err:
@@ -901,7 +912,7 @@ class Brain:
     # ---- when Claude can't be reached ---------------------------------------
 
     async def _offline(self, text: str, why: str) -> str:
-        action = offline_action(text, self.core)
+        action = quick_action(text, self.core) or offline_action(text, self.core)
         if action is None:
             if self.client is None:
                 return self.problem or "Add your Anthropic API key."

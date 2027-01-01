@@ -357,6 +357,12 @@ While you are streaming or recording, Producer watches a few things for you and 
 
 Each warning has two buttons: **Hide for 10 minutes**, and **Never on this scene** (for example, being muted on BRB on purpose). Switch a whole kind off under **Voice settings and cost → Private warnings**.
 
+## Simple requests are instant and free
+
+Plain requests are understood on your PC without Claude: **"switch to gaming"**, **"add a death"**, **"minus one loss"**, **"clip that"**, **"instant replay"**, **"mute my mic"**, **"start recording"**, **"hide the deaths counter"**, **"in ten minutes remind me to…"**, **"undo"**. They happen at once, cost nothing, and still work if the internet or Claude is down.
+
+This only happens when the whole sentence is one of those plain shapes and any name in it matches exactly one of your scenes, sources or counters (a slightly misheard name is accepted only if it is close to one name and not to any other). "Switch to gaming when the match starts" is not plain, so it goes to Claude as before. Starting or stopping the stream is never handled this way. You can switch this off under **Understanding requests** in the control panel.
+
 ## Reminders and the pre-stream check
 
 - **"In ten minutes remind me to check the bracket."** When it's due, the reminder appears in the Heads up box at the top of the control panel, as text only. **Done** clears it; **Remind me again in 10 minutes** puts it off. Reminders survive a restart. "Cancel the bracket reminder" removes one.

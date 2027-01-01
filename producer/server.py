@@ -189,6 +189,7 @@ def create_app(
     core.panel_extras["options"] = lambda: {
         "approve_new_widgets": bool(config["approve_new_widgets"]),
         "brain_model": config["brain_model"],
+        "quick_commands": bool(config["quick_commands"]),
         "notes": str(config["notes"]),
     }
 
@@ -204,6 +205,7 @@ def create_app(
     core.panel_extras["helpers"] = helpers.view
     recap = Recap(core, events, data_dir / "recaps" if data_dir else None)
     core.recap = recap
+    brain.quick = lambda: bool(config["quick_commands"])
     core.recap_draft = lambda: recap.draft(brain.client, brain._count, FAST_MODEL)
     core.panel_extras["recap"] = recap.view
     chat = Chat(core, config, events)
@@ -494,6 +496,8 @@ def create_app(
                 config.set(name, value)
             elif name == "twitch_channel" and isinstance(value, str):
                 config.set(name, re.sub(r"[^A-Za-z0-9_]", "", value.strip().lstrip("#").split("/")[-1])[:25])
+            elif name == "quick_commands":
+                config.set(name, bool(body.get("on")))
             elif name == "chat_alerts":
                 config.set(name, bool(body.get("on")))
             elif name == "warning" and value in WARNING_KINDS:

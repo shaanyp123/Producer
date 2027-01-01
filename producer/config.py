@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
     "notes": "",                # the streamer's own standing notes for Producer, typed in the control panel
     "vision": "always",      # seeing the stream: off | ask (with each request) | always (keeps watching)
     "vision_seconds": 8,     # how often it looks when watching all the time
+    "quick_commands": True,  # simple requests ("switch to gaming", "add a death") are handled on this PC, without Claude
     "reminders": [],         # things you asked to be reminded of: when each is due, and the words
     "warnings": {},          # private warnings: kind -> on or off (unset = on). Kinds: muted, health, picture
     "warnings_quiet": {},    # kind -> scenes where that warning stays quiet
