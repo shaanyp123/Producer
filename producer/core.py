@@ -33,6 +33,8 @@ class Core:
         self.store = store
         self.obs = obs
         self.chat: Any = None       # set by the server: live chat, read as data
+        self.recap: Any = None      # set by the server: the summary of the last stream
+        self.recap_draft: Any = None
         self.helpers: Any = None    # set by the server: private warnings, reminders, the pre-stream check
         self.twitch: Any = None     # set by the server: markers, clips and the title, once you've signed in
         self.clips = Clips(obs)     # "clip that" and instant replay; the server tells it where to keep trimmed replays
@@ -80,13 +82,17 @@ class Core:
         if not isinstance(action, dict):
             raise ActionError("That request was not understood.")
         kind = str(action.get("type", ""))
-        if automatic and kind in ("obs.stream", "undo", "twitch.title", "twitch.clip"):
+        if automatic and kind in ("obs.stream", "undo", "twitch.title", "twitch.clip", "recap.draft"):
             raise ActionError("Producer never does that by itself.")
         try:
             if kind == "undo":
                 return await self._undo()
             if kind.startswith("obs."):
                 return await self._obs(action, remember=True)
+            if kind in ("recap.show", "recap.draft"):
+                if self.recap is None:
+                    raise ActionError("That isn't available right now.")
+                return self.recap.show() if kind == "recap.show" else await self.recap_draft()
             if kind in ("reminder.add", "reminder.cancel", "check.stream"):
                 if self.helpers is None:
                     raise ActionError("That isn't available right now.")

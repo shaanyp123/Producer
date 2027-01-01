@@ -27,6 +27,7 @@ FEATURES = {
     "designing": "Designing and restyling widgets",
     "checking": "Checking new designs on stream",
     "watching": "Watching the stream",
+    "recap": "Titles and a post for a finished stream (only when you ask)",
     "trackers": "Trackers (background listening)",
     "learning": "Learning from your sessions",
 }

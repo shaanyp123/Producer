@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from .autonomy import Autonomy, AutonomyError
-from .brain import MAX_NOTES, Brain
+from .brain import FAST_MODEL, MAX_NOTES, Brain
 from .config import Config
 from .core import Core
 from .costs import Costs
@@ -39,6 +39,7 @@ from .dota import Dota
 from .events import Events
 from .helpers import KINDS as WARNING_KINDS, Helpers
 from .privacy import RULES, Privacy
+from .recap import Recap, clock as recap_clock
 from .vision import INTERVALS, MODES, Watcher
 from .voice import Voice
 
@@ -201,6 +202,10 @@ def create_app(
                  "" if brain.client is not None else "Add your Anthropic API key in the control panel."),
     ]
     core.panel_extras["helpers"] = helpers.view
+    recap = Recap(core, events, data_dir / "recaps" if data_dir else None)
+    core.recap = recap
+    core.recap_draft = lambda: recap.draft(brain.client, brain._count, FAST_MODEL)
+    core.panel_extras["recap"] = recap.view
     chat = Chat(core, config, events)
     core.chat = chat
     restream = Restream(chat, env_path, port)
@@ -230,6 +235,10 @@ def create_app(
 
     discord = DiscordBot(config, WEB_DIR.parent / "discord", hub.broadcast, hub.send_voices, soundboard_clip)
     hub.discord = discord
+    recap.extras += [
+        lambda: {"talk_time": {p["name"]: recap_clock(p["seconds"]) for p in discord.voices_view()["people"] if p["seconds"] >= 60}},
+        lambda: {"spent": costs.view()["session_total"]},
+    ]
     # Speech in the call, turned into text on this PC when that is switched on. It goes to the
     # trackers and nowhere else: nothing said in Discord, by anyone, is ever a command.
     discord.to_text = voice.transcribe_other
@@ -491,6 +500,8 @@ def create_app(
                 helpers.set_on(value, bool(body.get("on")))
             elif name == "warning_snooze" and isinstance(value, str):
                 helpers.snooze(value)
+            elif name == "recap_draft":
+                store.add_log(await core.recap_draft(), source="panel")
             elif name == "reminder_done" and isinstance(value, str):
                 helpers.done_reminder(value)
             elif name == "pre_stream_check":

@@ -204,6 +204,9 @@ TOOLS = [
           {"from_name": {**_S, "description": "The viewer's name as the streamer said it. Leave out for the very latest message."},
            "containing": {**_S, "description": "A word or two from the message, only if the streamer quoted it."},
            "hide": {**_B, "description": "True to take the message off the stream."}}),
+    _tool("stream_recap", "Tell the streamer how their last finished stream went (length, results, clips, followers), or, only if they ask for it, "
+          "have title ideas and a short social post drafted from those facts.",
+          {"draft_titles_and_post": {**_B, "description": "True only if they asked for titles or a post to be written."}}),
     _tool("reminder", "Remind the streamer of something later, privately in the control panel (“in ten minutes remind me to check the bracket”), or cancel one.",
           {"in_minutes": {**_N, "description": "How long from now, in minutes."}, "about": {**_S, "description": "What to remind them of, in their words."},
            "cancel": {**_B, "description": "True to cancel a reminder; 'about' then says which."}}),
@@ -300,6 +303,8 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "obs.record", "active": g("recording")}
     if name == "chat_message":
         return {"type": "chat.unfeature"} if g("hide") else {"type": "chat.feature", "who": g("from_name"), "words": g("containing")}
+    if name == "stream_recap":
+        return {"type": "recap.draft" if g("draft_titles_and_post") else "recap.show"}
     if name == "reminder":
         return {"type": "reminder.cancel", "text": g("about")} if g("cancel") else {"type": "reminder.add", "minutes": g("in_minutes"), "text": g("about")}
     if name == "pre_stream_check":

@@ -212,6 +212,8 @@ class Helpers:
                "scene": obs.current_scene if obs.connected else None}
         before, self._was = self._was, now
         if not before:
+            if now["streaming"]:
+                self.events.announce("stream.started", resumed=True)   # Producer was started while you were already live
             return False
         if now["streaming"] != before["streaming"]:
             self.events.announce("stream.started" if now["streaming"] else "stream.stopped")

@@ -362,6 +362,12 @@ Each warning has two buttons: **Hide for 10 minutes**, and **Never on this scene
 - **"In ten minutes remind me to check the bracket."** When it's due, the reminder appears in the Heads up box at the top of the control panel, as text only. **Done** clears it; **Remind me again in 10 minutes** puts it off. Reminders survive a restart. "Cancel the bracket reminder" removes one.
 - **"Am I ready to go live?"** (or the **Run the pre-stream check** button) checks that OBS is connected, your microphone is unmuted and actually picking up sound, recording is on, the overlay is in the scene and loaded, whether the scene shows a window or screen that could have something private on it, and that Producer can take requests. Each line is a tick, a cross, or a question mark for "I couldn't tell". It never shows a guess as a tick.
 
+## The recap after each stream
+
+When a stream ends, **Your last stream** appears in the control panel: how long you were live, time on each scene, Dota results, trades (percentages only), counters, clips with the time of each, new followers, subs and raids, Discord talk time, warnings that came up, and what the session cost. It is counted on your PC for free and saved in `data/recaps`. Nothing anyone said or typed is in it. "How did my last stream go?" reads it back.
+
+**Draft titles and a post** (or "write a title and a post for that stream") sends those facts, and only those, to Claude for three title ideas and a short post. That costs a fraction of a cent and only happens when you ask.
+
 ## If something isn't working
 
 At the bottom of the control panel, click **Make a report**, then **Copy it**, and paste it to whoever is helping you. It lists versions, what is connected, problems Producer has noticed, the last lines of the Activity list and the last lines of its log.

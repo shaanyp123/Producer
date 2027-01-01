@@ -593,6 +593,13 @@
     });
   }
 
+  function renderRecap(recap) {
+    $("recap-section").hidden = recap.lines.length === 0;
+    $("recap-lines").replaceChildren(...recap.lines.map((line) => el("p", "", line)));
+    const written = recap.draft ? [...recap.draft.titles.map((title) => el("p", "", "Title: " + title)), el("p", "", "Post: " + recap.draft.post)] : [];
+    $("recap-written").replaceChildren(...written);
+  }
+
   function renderChat(chat) {
     const sources = chat.sources || {};
     const reading = Object.values(sources).some((source) => source.state === "on");
@@ -1062,6 +1069,7 @@
     if (state.privacy) renderPrivacy(state.privacy);
     if (state.dota) renderDota(state.dota);
     if (state.chat) renderChat(state.chat);
+    if (state.recap) renderRecap(state.recap);
     if (state.helpers) renderHelpers(state.helpers);
     if (state.discord) renderDiscord(state.discord);
     renderLog(state.log);
@@ -1142,6 +1150,7 @@
   $("discord-transcribe").addEventListener("change", () =>
     post("/api/discord", { op: "transcribe", on: $("discord-transcribe").checked }));
   for (const id of ["checklist-run", "checklist-again"]) $(id).addEventListener("click", () => post("/api/option", { name: "pre_stream_check" }));
+  $("recap-draft").addEventListener("click", () => post("/api/option", { name: "recap_draft" }));
   $("checklist-close").addEventListener("click", () => post("/api/option", { name: "checklist_clear" }));
   $("twitch-channel").addEventListener("change", () => post("/api/option", { name: "twitch_channel", value: $("twitch-channel").value }));
   $("chat-alerts").addEventListener("change", () => post("/api/option", { name: "chat_alerts", on: $("chat-alerts").checked }));
