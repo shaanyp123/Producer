@@ -43,7 +43,7 @@ from .state import ActionError, Store
 log = logging.getLogger("producer.selftest")
 
 Row = dict[str, str]
-TICKER_WAIT = 13.0      # seconds to wait for the overlay's answer about the ticker
+TICKER_WAIT = 19.0      # seconds to wait for the overlay's answer about the ticker
 NOT_REAL = ("obs.", "twitch.", "chat.", "reminder.", "check.", "recap.", "routine.")
 
 
@@ -149,10 +149,16 @@ async def check_pc(core: Core, root: Path, port: int, parts: dict[str, Any]) -> 
         answer = store.ticker_report if store.ticker_report and store.ticker_report.get("probe") == number else None
         if answer is None:
             add("TradingView's ticker loads in OBS", "unknown", "The overlay didn't answer. Refresh the Browser source in OBS and run this again.")
-        elif answer["loaded"]:
-            add("TradingView's ticker loads in OBS", "yes")
         else:
-            add("TradingView's ticker loads in OBS", "no", "TradingView's widget did not load in OBS's browser, so the ticker will be an empty box.")
+            browser = f"OBS's browser is Chrome {answer['chrome']}." if answer.get("chrome") else ""
+            if answer["loaded"]:
+                which = {"older": "Using TradingView's standard embed.", "newer": "TradingView's standard embed didn't appear, so its newer widget is used instead."}
+                add("TradingView's ticker loads in OBS", "yes", " ".join(x for x in (which.get(answer.get("why"), ""), browser) if x))
+            else:
+                detail = [f"Reason: {answer['why'].replace('+', ', then ').replace('_', ' ')}." if answer.get("why") else "",
+                          ("Blocked by the page's own rules: " + "; ".join(answer["blocked"]) + ".") if answer.get("blocked") else "",
+                          f"{answer['errors']} loading errors." if answer.get("errors") else "", browser]
+                add("TradingView's ticker loads in OBS", "no", "Neither of TradingView's widgets loaded, so the ticker will be an empty box. " + " ".join(d for d in detail if d))
 
     # Chat, Dota, speech, Discord, Claude.
     chat = parts.get("chat")

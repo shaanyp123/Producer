@@ -211,7 +211,13 @@ class Store:
             # The overlay's browser saying whether TradingView's ticker loaded. One yes or no, and the
             # number of the check it answers; nothing else is read from it.
             if isinstance(message.get("loaded"), bool) and isinstance(message.get("probe"), int):
-                self.ticker_report = {"loaded": message["loaded"], "probe": message["probe"], "at": time.time()}
+                why = message.get("why") if isinstance(message.get("why"), str) and re.fullmatch(r"[a-z_+]{1,60}", message["why"]) else ""
+                blocked = [b for b in message.get("blocked") or [] if isinstance(b, str) and re.fullmatch(r"[a-z-]{1,30} [A-Za-z0-9.:'-]{0,80}", b)][:5] \
+                    if isinstance(message.get("blocked"), list) else []
+                chrome = message.get("chrome") if isinstance(message.get("chrome"), int) and 0 < message["chrome"] < 1000 else 0
+                errors = message.get("errors") if isinstance(message.get("errors"), int) and 0 <= message["errors"] < 1000 else 0
+                self.ticker_report = {"loaded": message["loaded"], "probe": message["probe"], "at": time.time(),
+                                      "why": why, "blocked": blocked, "chrome": chrome, "errors": errors}
             return
         rects = message.get("rects") if isinstance(message, dict) and message.get("type") == "rects" else None
         if not isinstance(rects, dict):

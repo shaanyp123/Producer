@@ -351,7 +351,7 @@ It is TradingView's free widget, and it is the one thing on the overlay that loa
 - **US stock prices in it are delayed**, because the exchanges require that of TradingView's free widgets. Forex and crypto are live. It is a "what's the market doing" strip, not something to trade from.
 - **TradingView's name stays on it.** Their terms require the attribution to remain visible, so don't crop or cover it. Their terms allow showing TradingView charts and products in video broadcasts with that attribution showing; they don't mention this widget by name, so that is my reading of it, not a written guarantee.
 - **It is kept in a box.** TradingView's code runs in a page of its own at a separate local address, never in the overlay itself. It cannot read or change the overlay, and Producer refuses any request coming from it. It is given your symbols and nothing else: no account, no keys, no positions. TradingView sees your IP address and those symbols, as any site showing its widget would.
-- If the ticker is an empty box, TradingView couldn't be reached from your PC; everything else carries on.
+- If the ticker is an empty box, TradingView couldn't be reached from your PC; everything else carries on. **Run the self-test** says whether the ticker loads in OBS and, if not, why.
 
 Your trades tracker is separate and unchanged: still only what you say, in percentages.
 

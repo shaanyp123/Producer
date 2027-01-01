@@ -21,11 +21,12 @@ def test_only_real_looking_symbols_get_through():
 
 
 def test_the_page_holds_only_the_symbols_and_tradingviews_documented_widget():
-    text = page(["SPY", '"><script>alert(1)</script>', "NASDAQ:TSLA"])
+    text = page(["SPY", '"><script>alert(1)</script>', "NASDAQ:TSLA"], nonce="abc123")
     assert '<tv-ticker-tape symbols="SPY,NASDAQ:TSLA"' in text and "alert" not in text
-    assert text.count("<script") == 1 and 'src="https://www.tradingview-widget.com/w/en/tv-ticker-tape.js"' in text
-    with_report = page(["SPY"], nonce="abc123")
-    assert with_report.count("<script") == 2 and '<script nonce="abc123">' in with_report and "type:'ticker',loaded:ok" in with_report
+    assert text.count("<script") == 1 and '<script nonce="abc123">' in text          # one script: our own, allowed by its one-time code
+    assert "https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" in text      # TradingView's older embed, tried first
+    assert "https://www.tradingview-widget.com/w/en/tv-ticker-tape.js" in text                      # and its newer one, as the fallback
+    assert "type:'ticker',loaded:ok" in text and "http://" not in text
 
 
 def test_the_ticker_page_is_served_alone_and_may_only_talk_to_tradingview():

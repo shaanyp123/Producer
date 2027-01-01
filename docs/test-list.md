@@ -103,7 +103,7 @@ You should see: **Your last stream** in the control panel, with length, scenes, 
 
 | # | Do this | You should see |
 |---|---|---|
-| 9.1 | Say **"put up a ticker with SPY, NVDA and Tesla"** | A scrolling strip along the bottom with those three and TradingView's name. US stock prices are delayed. **This is the one feature I could not try at all**: TradingView refuses connections from the machine I build on. If the strip is empty, tell me. |
+| 9.1 | Say **"put up a ticker with SPY, NVDA and Tesla"** | A scrolling strip along the bottom with those three and TradingView's mark at the right. US stock prices are delayed. It first failed on your PC because TradingView's newer widget refuses to load; it now uses their standard embed, which shows real prices in a browser on my build machine. **Run the self-test** says whether it loads in OBS. |
 | 9.2 | Say **"change the ticker to Bitcoin and SPY"**, then **"hide the ticker"** | It changes, then goes. |
 | 9.3 | In a Dota bot match with the replay buffer on, get three kills within about 18 seconds of each other | About six seconds after the last kill, Activity says it saved a clip "(by itself, because you got a triple kill)". |
 

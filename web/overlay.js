@@ -237,7 +237,12 @@
   addEventListener("message", (event) => {
     if (!tickerFrames.has(event.source) || !event.data || event.data.type !== "ticker") return;
     if (socket && socket.readyState === 1) {
-      socket.send(JSON.stringify({ type: "ticker", loaded: event.data.loaded === true, probe: tickerFrames.get(event.source) }));
+      const chrome = Number((navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1]) || 0; // how old OBS's browser is
+      socket.send(JSON.stringify({
+        type: "ticker", loaded: event.data.loaded === true, probe: tickerFrames.get(event.source),
+        why: String(event.data.why || "").slice(0, 60), blocked: Array.isArray(event.data.blocked) ? event.data.blocked.slice(0, 5).map(String) : [],
+        errors: Number(event.data.errors) || 0, chrome,
+      }));
     }
   });
 
@@ -266,7 +271,7 @@
     setTimeout(() => {
       tickerFrames.delete(frame.contentWindow);
       frame.remove();
-    }, 14000);
+    }, 20000);
   }
 
   renderers.ticker = {

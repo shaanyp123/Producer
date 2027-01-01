@@ -12,6 +12,8 @@ approved it as an exception. Everything here exists to keep that exception small
 - It is given the ticker symbols you named and nothing else. No account, no keys,
   no positions. TradingView sees your IP address and those symbols, as any website
   showing its widget would.
+- TradingView publishes two versions of the widget; the older one is used, because the newer
+  one's address refuses to load (see the script below).
 - Prices for US stocks in this widget are delayed (TradingView's exchanges require
   it); forex and crypto are live. TradingView's terms require its attribution to
   stay visible, so it is not cropped or covered.
@@ -33,12 +35,44 @@ log = logging.getLogger("producer.ticker")
 MAX_SYMBOLS = 12
 SYMBOL = re.compile(r"[A-Z0-9_.!]{1,12}(?::[A-Z0-9_.!]{1,20})?")
 TV = "https://*.tradingview-widget.com https://*.tradingview.com"
-# The one script of our own on the ticker page. It tells the overlay whether TradingView's
-# widget loaded: a yes or a no, and nothing else. It is allowed by a one-time code in the page.
-REPORT = ("(function(){var done=false;function say(ok){if(done)return;done=true;parent.postMessage({type:'ticker',loaded:ok},'*');}"
-          "var s=document.querySelector('script[type=module]');if(s)s.addEventListener('error',function(){say(false);});"
-          "if(window.customElements&&customElements.whenDefined){customElements.whenDefined('tv-ticker-tape').then(function(){say(true);});}"
-          "setTimeout(function(){say(false);},10000);})();")
+# The one script of our own on the ticker page, allowed by a one-time code in the page. It does two jobs.
+#
+# 1. It puts TradingView's ticker on the page. TradingView publishes two: an older embed that works in
+#    older browsers (such as the one built into OBS), and a newer "web component". The older one is
+#    tried first, because it is the one seen working; if it doesn't appear, the newer one is tried.
+# 2. It tells the overlay whether a ticker ended up showing, which of the two it was, and if not, why:
+#    a file didn't load, the page's own safety rules blocked an address (and which), or nothing
+#    happened in time. That is what the self-test shows. Nothing else leaves this page.
+OLDER = "https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js"
+NEWER = "https://www.tradingview-widget.com/w/en/tv-ticker-tape.js"
+REPORT = """(function(){
+var done=false,blocked=[],errs=0,firstWhy='';
+function say(ok,why){if(done)return;done=true;parent.postMessage({type:'ticker',loaded:ok,why:why,blocked:blocked.slice(0,5),errors:errs},'*');}
+document.addEventListener('securitypolicyviolation',function(e){try{var u=String(e.blockedURI||'');var h=u.indexOf('//')>=0?u.split('/')[2]:u;
+blocked.push(String(e.violatedDirective||'').split(' ')[0]+' '+h);}catch(x){}});
+window.addEventListener('error',function(){errs++;},true);
+function newer(why){
+if(done||firstWhy)return;firstWhy=why;
+var old=document.querySelector('.tradingview-widget-container');if(old)old.remove();
+var el=document.querySelector('tv-ticker-tape');if(el)el.style.display='';
+var m=document.createElement('script');m.type='module';m.src='NEWER';
+m.onerror=function(){say(false,firstWhy+'+newer_file_did_not_load');};
+document.head.appendChild(m);
+if(window.customElements&&customElements.whenDefined){customElements.whenDefined('tv-ticker-tape').then(function(){say(true,'newer');});}
+setTimeout(function(){say(false,firstWhy+'+newer_timeout');},6000);}
+function older(){
+var el=document.querySelector('tv-ticker-tape');
+var symbols=((el&&el.getAttribute('symbols'))||'').split(',').filter(function(x){return x;});
+var box=document.createElement('div');box.className='tradingview-widget-container';
+var inner=document.createElement('div');inner.className='tradingview-widget-container__widget';box.appendChild(inner);
+var s=document.createElement('script');s.src='OLDER';s.async=true;
+s.text=JSON.stringify({symbols:symbols.map(function(x){return {proName:x,title:x.split(':').pop()};}),showSymbolLogo:true,isTransparent:true,displayMode:'regular',colorTheme:'dark',locale:'en'});
+s.onerror=function(){newer('older_file_did_not_load');};
+box.appendChild(s);document.body.appendChild(box);
+var tries=0,t=setInterval(function(){tries++;if(done||firstWhy){clearInterval(t);return;}
+if(box.querySelector('iframe')){clearInterval(t);say(true,'older');}else if(tries>32){clearInterval(t);newer('older_timeout');}},250);}
+if(document.body)older();else document.addEventListener('DOMContentLoaded',older);
+})();""".replace("OLDER", OLDER).replace("NEWER", NEWER)
 CSP = (f"default-src 'none'; script-src {TV} 'nonce-NONCE'; connect-src {TV} wss://*.tradingview.com wss://*.tradingview-widget.com; "
        f"img-src {TV} data:; style-src {TV} 'unsafe-inline'; font-src {TV} data:; frame-src {TV}; worker-src blob:; "
        "form-action 'none'; base-uri 'none'")
@@ -58,11 +92,10 @@ def clean_symbols(symbols: Any) -> list[str]:
 
 def page(symbols: list[str], nonce: str = "") -> str:
     listed = html.escape(",".join(clean_symbols(symbols)), quote=True)
-    report = f'<script nonce="{html.escape(nonce, quote=True)}">{REPORT}</script>' if nonce else ""
     return ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Ticker</title>'
-            "<style>html,body{margin:0;background:transparent;overflow:hidden}</style>"
-            '<script type="module" src="https://www.tradingview-widget.com/w/en/tv-ticker-tape.js"></script>' + report + '</head>'
-            f'<body><tv-ticker-tape symbols="{listed}" theme="dark" transparent></tv-ticker-tape></body></html>')
+            "<style>html,body{margin:0;background:transparent;overflow:hidden}</style></head>"
+            f'<body><tv-ticker-tape symbols="{listed}" style="display:none"></tv-ticker-tape>'
+            f'<script nonce="{html.escape(nonce, quote=True)}">{REPORT}</script></body></html>')
 
 
 class _Handler(BaseHTTPRequestHandler):
