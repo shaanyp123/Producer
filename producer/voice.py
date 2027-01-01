@@ -17,11 +17,12 @@ import logging
 import os
 import threading
 import time
-import warnings
 from collections import deque
 from typing import Any, Awaitable, Callable
 
+from . import speech
 from .config import Config
+from .speech import SPEECH_MODELS
 
 SAMPLE_RATE = 16000
 PRE_ROLL_SECONDS = 0.3
@@ -34,12 +35,7 @@ SENTENCE_GAP = 0.8   # seconds of quiet that end a sentence in background listen
 SENTENCE_MIN = 0.5   # seconds of actual speech needed to bother transcribing
 SENTENCE_MAX = 15
 MAX_BACKGROUND_JOBS = 2
-BACKGROUND_MODEL = "base.en"  # background listening stays on the light model, since it runs all the time
-SPEECH_MODELS = {             # choices for the talk key, with the size of the one-time download
-    "base.en": "Fast (150 MB)",
-    "small.en": "More accurate (500 MB)",
-    "medium.en": "Most accurate, slowest (1.5 GB)",
-}
+BACKGROUND_MODEL = "base.en"  # background listening stays on the light Whisper, unless Parakeet is chosen (it is lighter still)
 
 
 def key_label(key_id: str | None) -> str:
@@ -323,22 +319,20 @@ class Voice:
         self.model_problem = f"Getting the speech model ready (the first time downloads about {size})…"
         self._notify()
         try:
-            # Quiet two harmless download notices so the Producer window stays readable.
-            os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
-            warnings.filterwarnings("ignore", module="huggingface_hub")
-            logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
-            from faster_whisper import WhisperModel
-
             cores = os.cpu_count() or 2
-            if self._background_model is None:
-                self._background_model = WhisperModel(
-                    BACKGROUND_MODEL, device="cpu", compute_type="int8", cpu_threads=min(4, cores)
-                )
-            if name == BACKGROUND_MODEL:
-                self._model = self._background_model
+            if name == speech.PARAKEET:
+                # Parakeet is quick enough to do everything: the talk key, background listening and Discord voices.
+                if getattr(self._model, "name", None) != speech.PARAKEET:
+                    self._model = speech.load(speech.PARAKEET, min(4, cores))
+                self._background_model = self._model
             else:
-                # Only runs for the second or two after you let go of the talk key, so it may use more threads.
-                self._model = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=min(6, cores))
+                if getattr(self._background_model, "name", None) != BACKGROUND_MODEL:
+                    self._background_model = speech.load(BACKGROUND_MODEL, min(4, cores))
+                if name == BACKGROUND_MODEL:
+                    self._model = self._background_model
+                else:
+                    # Only runs for the second or two after you let go of the talk key, so it may use more threads.
+                    self._model = speech.load(name, min(6, cores))
             self.model_problem = None
         except Exception:
             log.warning("The speech model would not load", exc_info=True)
@@ -458,25 +452,16 @@ class Voice:
     def transcribe(self, audio, quiet_filter: bool = False) -> str:
         """Speech to text, on this PC."""
         model = self._background_model if quiet_filter else self._model
-
-        def run(skip_silence: bool) -> str:
-            segments, _ = model.transcribe(
-                audio,
-                language="en",
-                beam_size=1 if quiet_filter else 5,
-                condition_on_previous_text=False,
-                initial_prompt=self.hints() or None,
-                # Cut out the silent stretches first. Without this, a pause to think
-                # can make the speech-to-text decide the request has ended.
-                vad_filter=skip_silence,
-                vad_parameters={"min_silence_duration_ms": 700, "speech_pad_ms": 300} if skip_silence else None,
-            )
-            return " ".join(segment.text.strip() for segment in segments).strip()
-
-        text = run(True)
+        hints = self.hints() if model.takes_hints else ""
+        text = model.text(audio, hints, careful=not quiet_filter, skip_silence=True)
         if not text and not quiet_filter:
-            text = run(False)  # a very short or quiet request the silence check missed
+            text = model.text(audio, hints, careful=True, skip_silence=False)  # a very short or quiet request the silence check missed
         return text
+
+    def transcribe_other(self, audio) -> str:
+        """Someone else's speech (a Discord voice), on this PC, with the light engine and no vocabulary hints."""
+        model = self._background_model
+        return model.text(audio, "", careful=False, skip_silence=True) if model is not None else ""
 
     # ---- keys ---------------------------------------------------------------
 

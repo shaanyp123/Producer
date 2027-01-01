@@ -278,3 +278,73 @@ def test_tap_to_talk_also_survives_unreported_keys(tmp_path, monkeypatch):
         v.key_check = 0
 
     asyncio.run(go())
+
+
+class FakeEngine:
+    def __init__(self, name, takes_hints, says):
+        self.name, self.takes_hints, self.says, self.calls = name, takes_hints, says, []
+
+    def text(self, audio, hints="", careful=True, skip_silence=True):
+        self.calls.append({"hints": hints, "careful": careful, "skip_silence": skip_silence, "seconds": len(audio) / SAMPLE_RATE})
+        return self.says.pop(0) if self.says else ""
+
+
+def test_either_speech_engine_can_be_chosen_and_hints_only_go_to_the_one_that_takes_them(tmp_path, monkeypatch):
+    import producer.voice as voice_module
+    from producer import speech
+
+    loaded = []
+
+    def load(name, threads):
+        loaded.append((name, threads))
+        return FakeEngine(name, name != speech.PARAKEET, [])
+
+    monkeypatch.setattr(speech, "load", load)
+    config = Config(tmp_path / "config.json")
+
+    async def nothing(*_):
+        pass
+
+    v = Voice(config, nothing, nothing, nothing, hints=lambda: "Deaths, BRB")
+    assert set(v.view()["speech_models"]) == {"base.en", "small.en", "medium.en", "parakeet"}
+    v._load_model()                                           # the default: one light Whisper does both jobs
+    assert [n for n, _ in loaded] == ["base.en"] and v._model is v._background_model and v.model_problem is None
+    config.set("speech_model", "small.en"); v._load_model()   # a bigger Whisper for the talk key only
+    assert [n for n, _ in loaded] == ["base.en", "small.en"] and v._background_model.name == "base.en"
+    config.set("speech_model", "parakeet"); v._load_model()   # Parakeet does everything, so only one engine is kept
+    assert loaded[-1][0] == "parakeet" and v._model is v._background_model
+    v._load_model()
+    assert len(loaded) == 3                                   # asking again loads nothing twice
+
+    audio = np.zeros(SAMPLE_RATE * 2, dtype="float32")
+    v._model.says = ["", "add one death"]
+    assert v.transcribe(audio) == "add one death"             # nothing the first time: tried once more without the silence check
+    assert [c["hints"] for c in v._model.calls] == ["", ""]   # Parakeet takes no hints
+    config.set("speech_model", "base.en"); v._load_model()
+    v._model.says = ["switch to BRB"]
+    assert v.transcribe(audio) == "switch to BRB" and v._model.calls[0]["hints"] == "Deaths, BRB"
+    v._background_model.says = ["my carry is useless"]
+    assert v.transcribe_other(audio) == "my carry is useless"
+    assert v._background_model.calls[-1] == {"hints": "", "careful": False, "skip_silence": True, "seconds": 2.0}   # a friend's voice gets no hints
+
+    def broken(name, threads):
+        raise RuntimeError("no internet")
+
+    monkeypatch.setattr(speech, "load", broken)
+    config.set("speech_model", "medium.en"); v._load_model()
+    assert "couldn't load" in v.model_problem
+
+
+def test_parakeet_itself_says_nothing_for_silence_or_noise():
+    import pytest
+
+    onnx_asr = pytest.importorskip("onnx_asr")
+    from producer import speech
+    try:
+        engine = speech.ParakeetEngine(2)
+    except Exception:
+        pytest.skip("the Parakeet model isn't downloaded here")
+    rng = np.random.default_rng(1)
+    assert engine.text(np.zeros(SAMPLE_RATE * 2, dtype="float32")) == ""
+    assert engine.text((rng.standard_normal(SAMPLE_RATE * 2) * 0.02).astype("float32")) == ""
+    assert engine.text(np.zeros(100, dtype="float32")) == "" and not engine.takes_hints

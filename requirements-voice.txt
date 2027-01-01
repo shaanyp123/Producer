@@ -3,3 +3,5 @@ numpy>=1.26
 sounddevice>=0.5
 pynput>=1.7
 faster-whisper>=1.1
+# The Parakeet speech engine's loader. Small and plain Python; it uses parts faster-whisper already brings.
+onnx-asr>=0.14
