@@ -278,3 +278,39 @@ def test_big_moments_are_clipped_once_and_named_for_how_they_ended(monkeypatch):
         dota._clip("Rampage", "x"); await asyncio.sleep(0.05)
         assert "Couldn't clip the rampage (OBS is not connected)" in core.store.log[0]["did"]
     go(run())
+
+
+def test_covers_follow_the_game_and_hide_what_they_should():
+    async def run():
+        dota, core, clock, events, autonomy = rig()
+        did = await core.run(tool_to_action("cover", {"what": "minimap", "show": "dota_match"}))
+        assert did == "Added cover “Minimap cover”"
+        await core.run(tool_to_action("cover", {"what": "whole_screen", "show": "dota_draft", "label": "Drafting"}))
+        await core.run(tool_to_action("cover", {"what": "queue"}))
+        covers = {w["title"]: w for w in core.store.widgets.values()}
+        assert covers["Minimap cover"]["box"] == [0, 790, 290, 290] and covers["Screen cover"]["box"] == [0, 0, 1920, 1080]
+        shown = lambda: {title: w["visible"] for title, w in covers.items()}
+        assert shown() == {"Minimap cover": False, "Screen cover": False, "Queue cover": True}      # the two that follow the game wait for it
+        dota.accept(report(state="HERO_SELECTION"))
+        assert shown() == {"Minimap cover": False, "Screen cover": True, "Queue cover": True}       # picking heroes: the whole screen is covered
+        dota.accept(report(state="STRATEGY_TIME"))
+        assert shown()["Screen cover"] is True
+        dota.accept(report(state="PRE_GAME"))
+        assert shown() == {"Minimap cover": True, "Screen cover": False, "Queue cover": True}       # in the match: only the map
+        dota.accept(report(state="GAME_IN_PROGRESS"))
+        assert shown()["Minimap cover"] is True
+        dota.accept(report(state="POST_GAME", win="radiant"))
+        assert shown() == {"Minimap cover": False, "Screen cover": False, "Queue cover": True}
+        labels = [e["label"] for e in core.store._undo]
+        assert len(labels) == 3                                            # the game showing and hiding covers doesn't fill your Undo list
+
+        # Changing one by asking: moved, resized, relabelled. It can't be pushed off the picture.
+        did = await core.run(tool_to_action("cover", {"existing": "minimap cover", "width": 340, "height": 340, "top": 740, "label": ""}))
+        assert "now 340x340 at 0 from the left, 740 from the top" in did and "label removed" in did
+        await core.run(tool_to_action("cover", {"existing": "queue cover", "left": 1900, "width": 900}))
+        assert covers["Queue cover"]["box"][0] + covers["Queue cover"]["box"][2] <= 1920
+        with pytest.raises(ActionError):
+            await core.run(tool_to_action("cover", {"what": "custom", "left": 1915, "top": 1075}))
+        view = core.store.overlay_view()["widgets"]
+        assert all(set(w) >= {"box", "label"} for w in view if w["kind"] == "cover")
+    go(run())

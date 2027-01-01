@@ -26,7 +26,7 @@ SLOTS = (
     "bottom-center",
     "bottom-right",
 )
-KINDS = ("counter", "timer", "poll", "goal", "note", "trades", "custom", "talking", "talktime", "ticker")
+KINDS = ("counter", "timer", "poll", "goal", "note", "trades", "custom", "talking", "talktime", "ticker", "cover")
 COUNTER_FEEDS = ("soundboard", "dota.record", "dota.kda")
 NOTE_FEEDS = ("dota.buyback", "chat.featured", "chat.alert")
 DEFAULT_SLOT = {
@@ -40,7 +40,17 @@ DEFAULT_SLOT = {
     "talking": "bottom-left",    # who is talking in the Discord call
     "talktime": "bottom-right",  # how long each person has talked
     "ticker": "bottom-center",   # TradingView's market ticker, for symbols the streamer named
+    "cover": "top-left",         # a solid block over part of the picture; it is placed by its own left/top, not by a corner
 }
+# Covers: where each ready-made one sits on the 1920x1080 picture [left, top, width, height], and what it says.
+# The sizes fit Dota's default layout; drag or resize the cover if yours differs.
+COVER_PRESETS = {
+    "minimap": ([0, 790, 290, 290], "MAP HIDDEN"),
+    "whole_screen": ([0, 0, 1920, 1080], "BACK IN A MOMENT"),
+    "queue": ([1480, 950, 440, 130], "HIDDEN"),
+    "custom": ([760, 440, 400, 200], "HIDDEN"),
+}
+COVER_WHEN = ("always", "dota_match", "dota_draft")
 MAX_UNDO = 50
 MAX_LOG = 100
 MAX_TITLE = 40
@@ -395,6 +405,27 @@ class Store:
 
     _fill_talktime = _fill_talking
 
+    def _fill_cover(self, widget: dict[str, Any], action: dict[str, Any]) -> None:
+        """A solid block that hides part of the picture from viewers: the minimap, the draft, the queue timer."""
+        preset = action.get("preset") if action.get("preset") in COVER_PRESETS else "custom"
+        box, label = COVER_PRESETS[preset]
+        widget["box"] = self._cover_box(action, list(box))
+        widget["label"] = _clean_text(action.get("label"), 40) if action.get("label") is not None else label
+        widget["when"] = action.get("when") if action.get("when") in COVER_WHEN else "always"
+        widget["preset"] = preset
+        if widget["when"] != "always":
+            widget["visible"] = False      # it comes up by itself at the right moment
+
+    @staticmethod
+    def _cover_box(action: dict[str, Any], box: list[int]) -> list[int]:
+        for index, (key, limit) in enumerate((("left", 1920), ("top", 1080), ("width", 1920), ("height", 1080))):
+            if action.get(key) is not None:
+                box[index] = max(0 if index < 2 else 20, min(limit, _to_int(action[key], key.capitalize())))
+        box[2], box[3] = min(box[2], 1920 - box[0]), min(box[3], 1080 - box[1])
+        if box[2] < 20 or box[3] < 20:
+            raise ActionError("That cover would be off the edge of the picture.")
+        return box
+
     def _fill_ticker(self, widget: dict[str, Any], action: dict[str, Any]) -> None:
         from .ticker import clean_symbols
 
@@ -506,6 +537,20 @@ class Store:
             widget["placed_at"] = time.time()  # the streamer chose this spot: the watcher leaves it alone
         if action.get("slot") is not None and "moved to" in " ".join(done):
             self.rects.pop(widget["id"], None)  # it jumped somewhere else; wait for a fresh measurement
+        if widget["kind"] == "cover":
+            if any(action.get(k) is not None for k in ("left", "top", "width", "height")):
+                widget["box"] = self._cover_box(action, list(widget["box"]))
+                widget["dx"] = widget["dy"] = 0
+                widget["scale"] = 1.0
+                self.rects.pop(widget["id"], None)
+                done.append("now {2}x{3} at {0} from the left, {1} from the top".format(*widget["box"]))
+            if action.get("label") is not None:
+                widget["label"] = _clean_text(action["label"], 40)
+                done.append(f"label is now “{widget['label']}”" if widget["label"] else "label removed")
+            if action.get("when") in COVER_WHEN:
+                widget["when"] = action["when"]
+                done.append({"always": "stays up until you hide it", "dota_match": "shows by itself during a Dota match",
+                             "dota_draft": "shows by itself during the Dota draft"}[action["when"]])
         if action.get("symbols") is not None and widget["kind"] == "ticker":
             from .ticker import clean_symbols
 

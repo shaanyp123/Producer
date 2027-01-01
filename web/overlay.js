@@ -298,6 +298,20 @@
     },
   };
 
+  // A cover: a solid block over part of the picture (the minimap, the draft), so viewers can't see it.
+  renderers.cover = {
+    build(node) {
+      node.append(el("span", "cover-label"));
+    },
+    update(node, widget) {
+      const [left, top, width, height] = widget.box || [0, 0, 100, 100];
+      Object.assign(node.style, { left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
+      const label = node.querySelector(".cover-label");
+      label.textContent = widget.label || "";
+      label.style.fontSize = Math.max(18, Math.min(72, Math.round(Math.min(width / Math.max(6, (widget.label || "").length) * 0.95, height / 2.5)))) + "px";
+    },
+  };
+
   renderers.talktime = {
     build(node) {
       titled(node, "voice-rows");
@@ -403,7 +417,7 @@
         shown.set(widget.id, node);
       }
       // A ticker strip belongs to a whole edge of the picture, not to a corner, so it sits on the page itself.
-      const slot = widget.kind === "ticker" ? document.getElementById("stage") : document.querySelector('.slot[data-slot="' + widget.slot + '"]');
+      const slot = widget.kind === "ticker" || widget.kind === "cover" ? document.getElementById("stage") : document.querySelector('.slot[data-slot="' + widget.slot + '"]');
       if (slot && node.parentNode !== slot) slot.append(node);
       node.style.translate = (widget.dx || 0) + "px " + (widget.dy || 0) + "px"; // fine placement
       node.style.scale = String(widget.scale || 1); // overall size; grows away from the widget's corner

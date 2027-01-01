@@ -238,7 +238,19 @@ class Dota:
             return False
         before, self.phase = self.phase, phase
         self.events.announce("dota.phase", phase=phase, before=before)
+        self._covers()
         return True
+
+    def _covers(self) -> None:
+        """Put up or take down the covers that follow the game: the draft cover while picking, the map cover in a match.
+
+        This only changes what is displayed, which is what game data is allowed to do.
+        """
+        drafting = self.phase in ("picking", "strategy")
+        in_match = self.phase in ("showcase", "pregame", "playing")
+        for widget in self.core.store.widgets.values():
+            if widget["kind"] == "cover" and widget.get("when") in ("dota_match", "dota_draft"):
+                widget["visible"] = in_match if widget["when"] == "dota_match" else drafting
 
     def _match_started(self, match_id: str, player: dict, hero: dict, game: dict) -> bool:
         handled = list(self.config["dota_matches"] or [])

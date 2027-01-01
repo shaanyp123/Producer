@@ -135,6 +135,13 @@ The update that brings this in is still installed the old way, so the protection
 | 12.2 | Say **"panic"** | The same pause, with the red note at the top of the control panel. |
 | 12.3 | Close OBS and Producer. Open **OBS first**, then Producer | The overlay is blank at first. Within about half a minute Activity says it refreshed the overlay for you, and widgets appear. |
 
+## 13. Covers
+
+| # | Do this | You should see |
+|---|---|---|
+| 13.1 | Say **"cover the minimap during Dota matches"**, then start a bot match | A solid block over the minimap once the match starts, gone when it ends. Check in the OBS preview that it covers the whole map; if not, drag or resize it. |
+| 13.2 | Say **"cover the whole screen during the draft"** | The screen is covered while you pick, and clears when the game starts. |
+
 ## What it costs
 
 - Everything in parts 1, 3, 4, 5, 6 and the recap itself: free. It runs on your PC.

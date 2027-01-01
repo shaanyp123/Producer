@@ -226,6 +226,14 @@ TOOLS = [
            "value": {"description": "The new setting: a number, a colour name or #rrggbb, text, true/false, or one of its choices. "
                                     "For a number knob you may also pass “bigger” or “smaller” when no amount was said."},
            "reset": {**_B, "description": "True to put this knob back to how it was designed."}}, ["widget", "knob"]),
+    _tool("cover", "Put a solid block over part of the stream so viewers can't see it (against stream sniping): the Dota minimap, the whole "
+          "screen during the draft, the queue timer, or any area. Also changes an existing cover. To hide or remove one use widget_change / widget_remove.",
+          {"what": {"type": "string", "enum": ["minimap", "whole_screen", "queue", "custom"], "description": "Which ready-made cover; custom for any other area."},
+           "show": {"type": "string", "enum": ["always", "dota_match", "dota_draft"],
+                    "description": "always: until hidden. dota_match: by itself while a Dota match is being played. dota_draft: by itself during hero picks."},
+           "label": {**_S, "description": "Words on the cover. Empty for none."},
+           "left": _N, "top": _N, "width": _N, "height": _N,
+           "existing": {**_S, "description": "To change a cover that already exists: its name."}}),
     _tool("pause_everything", "The panic button: stop Producer doing ANYTHING by itself (routines, suggestions, watching the stream, trackers, "
           "automatic clips, alerts) until told to resume. For “pause everything”, “stop doing things on your own”, “panic”, and “resume”, “carry on”. "
           "It does not touch the stream, OBS or what is on screen.",
@@ -347,6 +355,12 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "routine.create", "when": g("when"), "steps": g("steps"), "scene": g("scene")}
     if name == "custom_widget_adjust":
         return {"type": "custom.knob", "id": g("widget"), "knob": g("knob"), "value": g("value"), "reset": g("reset")}
+    if name == "cover":
+        box = {k: g(k) for k in ("left", "top", "width", "height")}
+        if g("existing"):
+            return {"type": "widget.update", "id": g("existing"), "label": g("label"), "when": g("show"), **box}
+        titles = {"minimap": "Minimap cover", "whole_screen": "Screen cover", "queue": "Queue cover"}
+        return {"type": "widget.create", "kind": "cover", "title": titles.get(g("what"), "Cover"), "preset": g("what"), "when": g("show"), "label": g("label"), **box}
     if name == "pause_everything":
         return {"type": "pause.set", "on": not g("resume")}
     if name == "theme":

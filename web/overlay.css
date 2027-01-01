@@ -162,3 +162,9 @@ html, body {
 .widget-ticker.at-top { top: 14px; }
 body.ticker-bottom .slot[data-slot^="bottom"] { bottom: 64px; }
 body.ticker-top .slot[data-slot^="top"] { top: 64px; }
+
+/* A cover hides part of the picture, so it is completely solid and sits under the other widgets. */
+.widget-cover { position: fixed; margin: 0; padding: 0; z-index: 0; border-radius: 0; box-shadow: none; display: flex; align-items: center; justify-content: center;
+  background: var(--black); border: 3px solid var(--green-edge); overflow: hidden; }
+.widget-cover .cover-label { color: var(--green); font-weight: 900; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+.slot { z-index: 1; }

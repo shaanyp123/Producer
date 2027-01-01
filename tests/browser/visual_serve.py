@@ -22,6 +22,7 @@ for action in (
     {"type": "widget.create", "kind": "goal", "title": "Follower goal", "target": 100, "current": 37, "slot": "top-right"},
     {"type": "widget.create", "kind": "poll", "title": "Next game?", "options": ["Dota", "Chess", "Something with a long name"], "slot": "bottom-left"},
     {"type": "widget.create", "kind": "note", "title": "Now playing", "text": "Ranked, road to Immortal", "slot": "bottom-right"},
+    {"type": "widget.create", "kind": "cover", "title": "Cover", "preset": "custom", "left": 760, "top": 560, "width": 400, "height": 160, "label": "Map hidden"},
     {"type": "trade.open", "ticker": "NVDA", "kind": "stock", "side": "long", "entry": 130},
     {"type": "trade.open", "ticker": "SPY", "kind": "stock", "side": "short", "entry": 720, "exit": 724},
     {"type": "poll.vote", "id": "next game?", "item": "Dota", "votes": 7},

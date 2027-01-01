@@ -358,6 +358,18 @@ It is TradingView's free widget, and it is the one thing on the overlay that loa
 
 Your trades tracker is separate and unchanged: still only what you say, in percentages.
 
+## Covers: hiding part of the picture from viewers
+
+Against stream sniping, say:
+
+- **"Cover the minimap during Dota matches."** A solid block goes over the minimap by itself when a match starts and comes off when it ends.
+- **"Cover the whole screen during the draft."** Up while heroes are being picked, down when the game begins.
+- **"Cover the queue timer"**, or **"put a cover"** and then drag it where you want on the map in the control panel.
+
+A cover is completely solid (not see-through), sits underneath your other widgets, and can carry a few words ("MAP HIDDEN") or none. The ready-made sizes fit Dota's default layout at 1080p; if your minimap is larger, say "make the minimap cover 340 wide and 340 tall" or drag it. "Hide the minimap cover" takes one down; covers also work as routine steps.
+
+The covers that follow the game need Dota set up (the section above). Look at the OBS preview once to check a cover really hides what you mean it to.
+
 ## Clips and instant replay
 
 Both use OBS's own **replay buffer**, which keeps the last couple of minutes in memory. Switch it on once in OBS (Settings → Output → Replay Buffer → Enable Replay Buffer) and click **Start Replay Buffer**, or say "start the replay buffer". Producer reads the buffer's length from OBS.
