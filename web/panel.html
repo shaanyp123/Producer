@@ -256,6 +256,43 @@
 </section>
 
 <script src="/static/frame.js"></script>
+<section id="chat-section">
+  <h2>Chat <span id="chat-status" class="status off">Not reading</span></h2>
+  <p class="hint">Chat is only ever data: it can vote in an open poll, and you can put one message on stream by asking. Nothing typed in chat is a command.</p>
+  <p class="setting"><label for="twitch-channel">Your Twitch channel</label>
+    <input id="twitch-channel" type="text" autocomplete="off" spellcheck="false" maxlength="40" placeholder="e.g. LilSpatty">
+    <span class="hint">No sign-in needed to read chat.</span></p>
+  <p id="chat-notes" class="hint"></p>
+  <label><input id="chat-alerts" type="checkbox"> Show a short silent alert on stream for new followers, subs and raids</label>
+  <div id="chat-list" class="chat-list" aria-label="Recent chat, newest first"></div>
+
+  <details>
+    <summary>Kick chat, through Restream</summary>
+    <p class="hint">Make a Restream app once at developers.restream.io, giving it the redirect address below, then paste its Client ID and Client Secret here and click Connect.</p>
+    <p class="hint">Redirect address: <code id="restream-redirect"></code></p>
+    <form id="restream-form">
+      <label>Client ID <input id="restream-id" type="text" autocomplete="off" maxlength="200" required></label>
+      <label>Client Secret <input id="restream-secret" type="password" autocomplete="off" maxlength="300" required></label>
+      <button class="btn" type="submit">Save</button>
+    </form>
+    <button id="restream-connect" class="btn" type="button">Connect Restream</button>
+    <button id="restream-forget" class="btn" type="button" hidden>Disconnect Restream</button>
+  </details>
+
+  <details>
+    <summary>Followers, markers, clips and the title (Twitch sign-in)</summary>
+    <p class="hint">Make a Twitch app once at dev.twitch.tv/console: any name, redirect address http://localhost, category Broadcaster Suite, and client type <strong>Public</strong>. Paste its Client ID here. There is no secret.</p>
+    <form id="twitch-form">
+      <label>Client ID <input id="twitch-client-id" type="text" autocomplete="off" maxlength="60" required></label>
+      <button class="btn" type="submit">Save</button>
+    </form>
+    <button id="twitch-sign-in" class="btn" type="button">Sign in to Twitch</button>
+    <button id="twitch-sign-out" class="btn" type="button" hidden>Sign out of Twitch</button>
+    <p id="twitch-code" class="twitch-code" hidden></p>
+    <p id="twitch-note" class="hint"></p>
+  </details>
+</section>
+
 <section id="dota-section">
   <h2>Dota 2 <span id="dota-status" class="status off">Not set up</span></h2>
   <p id="dota-note" class="hint"></p>

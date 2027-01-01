@@ -286,6 +286,32 @@ Producer downloads the new version, swaps it in, and starts itself again in the 
 3. Unzip it and copy everything inside over your existing Producer folder, choosing **Replace**.
 4. Double-click **start.bat**, then click **Update and restart** once so Producer knows which version it has.
 
+## Chat
+
+Chat is only ever **data**. It can vote in a poll, and you can put one message on stream by asking. Nothing typed in chat, by anyone, is a command, and chat messages are not sent to Claude.
+
+**Twitch chat: nothing to set up.** In the control panel's **Chat** section, type your Twitch channel name. Producer reads the chat the way a viewer who isn't logged in does: no account, no sign-in. The section lists recent chat (only you see it), marks someone's **first ever message** and people who have **just arrived**, and has a **Show on stream** button beside each message.
+
+- **Poll votes.** While a poll is open, a viewer typing `1`, `2`, `3` or an option's name votes for it. One vote each; changing your mind moves your vote. Known bots don't vote.
+- **"Show that last message from Dave"** puts Dave's newest message on stream for about 25 seconds. "Hide the chat message" takes it off early. You say the name; Producer finds the message. Invisible and layout-breaking characters are stripped first.
+- **Alerts.** Tick the box to show a short silent alert, in your style, for subs, gifted subs and raids (and followers, once you've signed in below). They show one at a time and never make a sound.
+
+**Kick chat: through Restream.** Kick's own way of sharing chat can't reach a home PC, so Producer reads it through Restream, which already connects to both for you.
+
+1. Go to developers.restream.io, sign in, and create an app. Where it asks for a redirect address, paste the one shown in the control panel under **Kick chat, through Restream** (it looks like `http://127.0.0.1:4747/restream/callback`).
+2. Paste the app's **Client ID** and **Client Secret** into the control panel and click **Save**, then **Connect Restream**. Your browser opens Restream; allow it, and the tab says Restream is connected.
+3. Kick chat appears once you are live through Restream. If Restream's free plan turns out not to allow this, the Chat section will say it can't connect; tell me and we'll use another route.
+
+**Followers, markers, clips and the title: a Twitch sign-in.**
+
+1. Go to dev.twitch.tv/console, sign in, and **Register Your Application**: any name, redirect address `http://localhost`, category Broadcaster Suite, and client type **Public**. (Twitch asks you to have two-step sign-in switched on first.)
+2. Copy the app's **Client ID** into the control panel under **Followers, markers, clips and the title** and click **Save**. There is no secret.
+3. Click **Sign in to Twitch**. A short code appears; go to the address shown, type it, and allow it. Twitch asks you to do this again about once a month.
+
+Then: new followers count as alerts; **"mark that"** adds a stream marker; **"clip that"** adds one too while you're live; **"make a Twitch clip"**; **"change the title to …"** and **"set the category to Dota 2"**. The title and Twitch clips only ever change because you asked: nothing Producer does by itself can touch them.
+
+The Restream and Twitch sign-ins are kept in `.env` with your other secrets.
+
 ## Dota 2
 
 Dota can report your own match to a program on the same PC. It tells Producer your kills, deaths and assists, your hero, your gold and buyback, when Roshan dies or the Aegis is picked up, and whether you won. It never reports anything about other players that you couldn't see yourself, and Producer never reads the game's memory or sends it any keys.

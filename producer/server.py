@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import hashlib
+import html
 import os
 import re
 from contextlib import asynccontextmanager
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .autonomy import Autonomy, AutonomyError
@@ -31,6 +32,9 @@ from .settings import save_env_value
 from .state import ActionError
 from .updater import UpdateError, Updater
 from . import diagnostics, logs
+from .chat import Chat, read_twitch
+from .restream import Restream
+from .twitch import Twitch
 from .dota import Dota
 from .events import Events
 from .helpers import KINDS as WARNING_KINDS, Helpers
@@ -190,6 +194,12 @@ def create_app(
     events = Events()
     helpers = Helpers(core, config, events)
     core.panel_extras["helpers"] = helpers.view
+    chat = Chat(core, config, events)
+    core.chat = chat
+    restream = Restream(chat, env_path, port)
+    twitch = Twitch(chat, config, env_path)
+    core.twitch = twitch
+    core.panel_extras["chat"] = lambda: {**chat.view(), "restream": restream.view(), "twitch": twitch.view()}
     dota = Dota(core, config, events, autonomy, port)
     core.panel_extras["dota"] = dota.view
     privacy = Privacy(core, config)
@@ -232,7 +242,7 @@ def create_app(
         await asyncio.sleep(20)
         await learner.reflect()
 
-    app_state = {"brain": brain, "voice": voice, "discord": discord, "watcher": watcher, "helpers": helpers, "events": events, "dota": dota,
+    app_state = {"chat": chat, "restream": restream, "twitch": twitch, "brain": brain, "voice": voice, "discord": discord, "watcher": watcher, "helpers": helpers, "events": events, "dota": dota,
                  "memory": memory, "autonomy": autonomy, "costs": costs, "learner": learner}
 
     @asynccontextmanager
@@ -240,6 +250,9 @@ def create_app(
         tasks = [asyncio.create_task(core.obs.run()), asyncio.create_task(helpers.run())]
         if use_voice:
             tasks.append(asyncio.create_task(voice.start()))
+            tasks.append(asyncio.create_task(read_twitch(chat, lambda: str(config["twitch_channel"] or ""))))
+            tasks.append(asyncio.create_task(restream.run()))
+            tasks.append(asyncio.create_task(twitch.run()))
         if updater is not None:
             tasks.append(asyncio.create_task(check_for_update()))
         if use_voice:
@@ -463,6 +476,10 @@ def create_app(
                 watcher.problem = None
             elif name == "vision_seconds" and value in INTERVALS:
                 config.set(name, value)
+            elif name == "twitch_channel" and isinstance(value, str):
+                config.set(name, re.sub(r"[^A-Za-z0-9_]", "", value.strip().lstrip("#").split("/")[-1])[:25])
+            elif name == "chat_alerts":
+                config.set(name, bool(body.get("on")))
             elif name == "warning" and value in WARNING_KINDS:
                 helpers.set_on(value, bool(body.get("on")))
             elif name == "warning_snooze" and isinstance(value, str):
@@ -631,6 +648,40 @@ def create_app(
             updater.view() if updater is not None else None,
         )
         return {"text": text}
+
+    @app.post("/api/chat")
+    async def chat_setup(request: Request):
+        """Connecting Restream (for Kick chat) and signing in to Twitch. Only this page can do either."""
+        try:
+            body = await read_json(request)
+            op, out = body.get("op"), {"did": "OK"}
+            if op == "restream_app":
+                restream.save_app(body.get("id"), body.get("secret"))
+            elif op == "restream_connect":
+                out["open"] = restream.sign_in_address()
+            elif op == "restream_forget":
+                restream.forget()
+            elif op == "twitch_client_id":
+                twitch.save_client_id(body.get("value"))
+            elif op == "twitch_sign_in":
+                await twitch.start_sign_in()
+            elif op == "twitch_sign_out":
+                twitch.sign_out()
+            else:
+                raise ActionError("That request was not understood.")
+            await hub.broadcast()
+            return out
+        except (ActionError, ValueError) as err:
+            return refused(err)
+
+    @app.get("/restream/callback")
+    async def restream_callback(code: str = "", state: str = ""):
+        """Where Restream sends your browser back after you allow the connection."""
+        said = await restream.finish_sign_in(code, state)
+        await hub.broadcast()
+        page = ("<!DOCTYPE html><meta charset=utf-8><title>Producer</title><body style='background:#050a06;color:#f2fff5;"
+                "font:700 20px Segoe UI,Arial,sans-serif;padding:40px'>" + html.escape(said) + "</body>")
+        return HTMLResponse(page)
 
     @app.post("/gsi/dota")
     async def dota_data(request: Request):

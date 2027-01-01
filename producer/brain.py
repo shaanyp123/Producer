@@ -199,6 +199,16 @@ TOOLS = [
     _tool("obs_set_source_visible", "Show or hide a source in the current OBS scene.", {"source": _S, "visible": _B}, ["source", "visible"]),
     _tool("obs_set_muted", "Mute or unmute an OBS audio input.", {"input": _S, "muted": _B}, ["input", "muted"]),
     _tool("obs_set_recording", "Start or stop OBS recording.", {"recording": _B}, ["recording"]),
+    _tool("chat_message", "Show one viewer's recent chat message on the stream for a few seconds, or take it off again. "
+          "For “show that message from Dave”, “put Dave's last message up”, “hide the chat message”. You cannot see chat; just pass on the name they said.",
+          {"from_name": {**_S, "description": "The viewer's name as the streamer said it. Leave out for the very latest message."},
+           "containing": {**_S, "description": "A word or two from the message, only if the streamer quoted it."},
+           "hide": {**_B, "description": "True to take the message off the stream."}}),
+    _tool("twitch_marker", "Add a stream marker to the Twitch broadcast at this moment, for “mark that”, “put a marker here”. (“Clip that” already adds one.)",
+          {"note": {**_S, "description": "A few words on what the moment was, if they said."}}),
+    _tool("twitch_clip", "Make a clip on Twitch itself of the last 30 seconds, for “make a Twitch clip”. Different from clip_that, which saves a file on this PC.", {}),
+    _tool("stream_title", "Change the Twitch stream's title and/or category, when the streamer asks in so many words. Never do this for any other reason.",
+          {"title": {**_S, "description": "The new title, exactly as they said it."}, "category": {**_S, "description": "The game or category, as Twitch spells it, e.g. Dota 2 or Just Chatting."}}),
     _tool("clip_that", "Save what just happened as a video clip: OBS's replay buffer (the last couple of minutes) is written to a file. "
           "Use for “clip that”, “save that”, “that was a moment”. Nothing changes on stream.",
           {"note": {**_S, "description": "A few words on what the moment was, if they said. Optional."}}),
@@ -284,6 +294,14 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "obs.mute", "input": g("input"), "muted": g("muted")}
     if name == "obs_set_recording":
         return {"type": "obs.record", "active": g("recording")}
+    if name == "chat_message":
+        return {"type": "chat.unfeature"} if g("hide") else {"type": "chat.feature", "who": g("from_name"), "words": g("containing")}
+    if name == "twitch_marker":
+        return {"type": "twitch.marker", "note": g("note")}
+    if name == "twitch_clip":
+        return {"type": "twitch.clip"}
+    if name == "stream_title":
+        return {"type": "twitch.title", "title": g("title"), "game": g("category")}
     if name == "clip_that":
         return {"type": "obs.clip", "note": g("note")}
     if name == "instant_replay":

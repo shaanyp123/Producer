@@ -32,6 +32,8 @@ class Core:
     def __init__(self, store: Store, obs: ObsClient) -> None:
         self.store = store
         self.obs = obs
+        self.chat: Any = None       # set by the server: live chat, read as data
+        self.twitch: Any = None     # set by the server: markers, clips and the title, once you've signed in
         self.clips = Clips(obs)     # "clip that" and instant replay; the server tells it where to keep trimmed replays
         self.pending: dict[str, Any] | None = None
         self.broadcast: Callable[[], Awaitable[None]] | None = None
@@ -77,13 +79,32 @@ class Core:
         if not isinstance(action, dict):
             raise ActionError("That request was not understood.")
         kind = str(action.get("type", ""))
-        if automatic and kind in ("obs.stream", "undo"):
+        if automatic and kind in ("obs.stream", "undo", "twitch.title", "twitch.clip"):
             raise ActionError("Producer never does that by itself.")
         try:
             if kind == "undo":
                 return await self._undo()
             if kind.startswith("obs."):
                 return await self._obs(action, remember=True)
+            if kind.startswith("twitch."):
+                # Things on your Twitch channel itself. Only ever because you asked.
+                if self.twitch is None:
+                    raise ActionError("Twitch isn't set up yet.")
+                if kind == "twitch.marker":
+                    return await self.twitch.marker(action.get("note") or "")
+                if kind == "twitch.clip":
+                    return await self.twitch.clip()
+                if kind == "twitch.title":
+                    return await self.twitch.set_title(action.get("title"), action.get("game"))
+                raise ActionError("That request was not understood.")
+            if kind in ("chat.feature", "chat.unfeature"):
+                # Showing one chat message on stream. Only a request from the streamer reaches here;
+                # the message is found by the name they said, never chosen by chat itself.
+                if self.chat is None:
+                    raise ActionError("Chat isn't being read yet. Type your Twitch channel name in the Chat section.")
+                if kind == "chat.unfeature":
+                    return self.chat.unfeature()
+                return self.chat.feature(action.get("who"), action.get("words"), action.get("id"))
             return self.store.apply(action)
         except ObsError as err:
             raise ActionError(str(err)) from None
@@ -112,7 +133,15 @@ class Core:
             # (a replay that is showing is stopped with "stop the replay").
             try:
                 if kind == "obs.clip":
-                    return await self.clips.clip(action.get("note") or "")
+                    did = await self.clips.clip(action.get("note") or "")
+                    if self.twitch is not None and self.twitch.signed_in() and obs.streaming and not did.startswith("Already"):
+                        try:
+                            # The same moment, marked in your Twitch broadcast too, so it is easy to find afterwards.
+                            await self.twitch.marker(action.get("note") or "Clip")
+                            did += ", and marked it on Twitch"
+                        except ActionError:
+                            pass
+                    return did
                 if kind == "obs.replay":
                     return await self.clips.replay(action.get("seconds"), bool(action.get("slow")))
                 if kind == "obs.replay_stop":

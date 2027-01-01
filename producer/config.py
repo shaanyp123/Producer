@@ -26,6 +26,10 @@ DEFAULTS: dict[str, Any] = {
     "vision_seconds": 8,     # how often it looks when watching all the time
     "warnings": {},          # private warnings: kind -> on or off (unset = on). Kinds: muted, health, picture
     "warnings_quiet": {},    # kind -> scenes where that warning stays quiet
+    "twitch_channel": "",    # your Twitch channel name, to read its chat (no sign-in needed)
+    "twitch_client_id": "",  # your Twitch app's Client ID (not a secret), for followers, markers, clips and the title
+    "chat_alerts": False,    # short silent alerts on stream for followers, subs and raids
+    "chat_alert_kinds": {},  # kind -> on or off (unset = on): follow, sub, resub, gift, raid
     "dota_token": None,      # a made-up password in the file Producer writes for Dota, so only Dota can send game data
     "dota_cfg": None,        # where that file is, so it can be removed again
     "dota_matches": [],      # ids of matches already counted in the record, so a restart can't count one twice

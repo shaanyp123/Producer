@@ -231,3 +231,12 @@ body { padding-top: 22px; }
 #warning-kinds label { margin-right: 14px; white-space: nowrap; }
 
 .person .who { margin-left: 10px; white-space: nowrap; }
+
+.chat-list { max-height: 260px; overflow-y: auto; margin: 10px 0; }
+.chat-line { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.chat-line .who { font-weight: 800; color: var(--green); white-space: nowrap; }
+.chat-line .said { flex: 1; overflow-wrap: anywhere; }
+.chat-line .tag { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 8px; background: #3a2f08; color: #ffd75e; white-space: nowrap; }
+.chat-line.event .said { color: #ffd75e; font-weight: 800; }
+.twitch-code { font-size: 20px; font-weight: 900; }
+.twitch-code b { font-size: 30px; letter-spacing: .12em; color: var(--green); }

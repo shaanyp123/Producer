@@ -28,7 +28,7 @@ SLOTS = (
 )
 KINDS = ("counter", "timer", "poll", "goal", "note", "trades", "custom", "talking", "talktime")
 COUNTER_FEEDS = ("soundboard", "dota.record", "dota.kda")
-NOTE_FEEDS = ("dota.buyback",)
+NOTE_FEEDS = ("dota.buyback", "chat.featured", "chat.alert")
 DEFAULT_SLOT = {
     "counter": "top-left",
     "timer": "top-center",
@@ -669,6 +669,36 @@ class Store:
         if changed:
             self._save()
         return changed
+
+    def feed_note(self, feed: str, title: Any, text: Any, visible: bool | None = None) -> bool:
+        """Set the heading, text and visibility of the note made for a feed (a featured chat message, an alert)."""
+        changed = False
+        for widget in self.widgets.values():
+            if widget["kind"] != "note" or widget.get("feed") != feed:
+                continue
+            if title is not None:
+                widget["title"] = _clean_text(title) or widget["title"]
+            if text is not None:
+                widget["text"] = _clean_text(text, MAX_NOTE) or widget["text"]
+            if visible is not None:
+                widget["visible"] = bool(visible)
+            changed = True
+        if changed:
+            self._save()
+        return changed
+
+    def poll_feed(self, widget_id: str, add: int | None = None, take: int | None = None) -> bool:
+        """A vote from chat: one added to an option, and one taken off the option that person chose before."""
+        widget = self.widgets.get(widget_id)
+        if not widget or widget["kind"] != "poll" or not widget.get("open"):
+            return False
+        options = widget["options"]
+        if take is not None and 0 <= take < len(options):
+            options[take]["votes"] = max(0, options[take]["votes"] - 1)
+        if add is not None and 0 <= add < len(options):
+            options[add]["votes"] = min(999_999, options[add]["votes"] + 1)
+        self._save()
+        return True
 
     def has_feed(self, feed: str) -> bool:
         return any(w.get("feed") == feed for w in self.widgets.values())

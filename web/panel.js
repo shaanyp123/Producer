@@ -582,6 +582,54 @@
     });
   }
 
+  function renderChat(chat) {
+    const sources = chat.sources || {};
+    const reading = Object.values(sources).some((source) => source.state === "on");
+    $("chat-status").textContent = reading ? "Reading" : "Not reading";
+    $("chat-status").className = "status " + (reading ? "on" : "off");
+    if (document.activeElement !== $("twitch-channel")) $("twitch-channel").value = chat.twitch_channel;
+    if (document.activeElement !== $("chat-alerts")) $("chat-alerts").checked = chat.alerts;
+    $("chat-notes").textContent = ["twitch", "kick"].map((name) => (sources[name] ? sources[name].note : "")).filter(Boolean).join("  ·  ") +
+      (chat.counts.messages ? "  ·  " + chat.counts.messages + " messages, " + chat.counts.votes + " poll votes so far." : "");
+    const words = { follow: "followed", sub: "subscribed", resub: "resubscribed", gift: "gifted a sub", raid: "raided" };
+    $("chat-list").replaceChildren(...chat.messages.map((message) => {
+      const row = el("div", "chat-line" + (message.kind === "message" ? "" : " event"));
+      const who = el("span", "who");
+      who.textContent = message.name;
+      who.title = message.platform;
+      const said = el("span", "said");
+      said.textContent = message.kind === "message" ? message.text : words[message.kind] + (message.detail ? " (" + message.detail + ")" : "");
+      row.append(who, said);
+      if (message.first) row.append(Object.assign(el("span", "tag"), { textContent: "first ever message" }));
+      else if (message.arrived) row.append(Object.assign(el("span", "tag"), { textContent: "just arrived" }));
+      if (message.platform !== "twitch") row.append(Object.assign(el("span", "tag"), { textContent: message.platform }));
+      if (message.kind === "message") {
+        const show = el("button", "btn small");
+        show.type = "button";
+        show.textContent = "Show on stream";
+        show.addEventListener("click", () => post("/api/action", { type: "chat.feature", id: message.id }));
+        row.append(show);
+      }
+      return row;
+    }));
+    const restream = chat.restream || {};
+    $("restream-redirect").textContent = restream.redirect || "";
+    $("restream-connect").hidden = !restream.has_app || restream.signed_in;
+    $("restream-forget").hidden = !restream.signed_in;
+    const twitch = chat.twitch || {};
+    $("twitch-sign-in").hidden = !twitch.has_client_id || twitch.signed_in;
+    $("twitch-sign-out").hidden = !twitch.signed_in;
+    $("twitch-code").hidden = !twitch.code;
+    if (twitch.code) {
+      $("twitch-code").replaceChildren("Go to " + twitch.code.address + " and type: ", Object.assign(document.createElement("b"), { textContent: twitch.code.code }));
+    }
+    $("twitch-note").textContent = twitch.problem
+      ? twitch.problem
+      : twitch.signed_in
+        ? "Signed in" + (twitch.name ? " as " + twitch.name : "") + ". Say “mark that”, “make a Twitch clip”, or “change the title to …”."
+        : "";
+  }
+
   function renderDota(dota) {
     const status = $("dota-status");
     status.textContent = dota.receiving ? "Receiving" : dota.set_up ? "Waiting for Dota" : "Not set up";
@@ -1002,6 +1050,7 @@
     if (state.vision) renderVision(state.vision);
     if (state.privacy) renderPrivacy(state.privacy);
     if (state.dota) renderDota(state.dota);
+    if (state.chat) renderChat(state.chat);
     if (state.helpers) renderHelpers(state.helpers);
     if (state.discord) renderDiscord(state.discord);
     renderLog(state.log);
@@ -1081,6 +1130,32 @@
   $("vision-mode").addEventListener("change", () => post("/api/option", { name: "vision", value: $("vision-mode").value }));
   $("discord-transcribe").addEventListener("change", () =>
     post("/api/discord", { op: "transcribe", on: $("discord-transcribe").checked }));
+  $("twitch-channel").addEventListener("change", () => post("/api/option", { name: "twitch_channel", value: $("twitch-channel").value }));
+  $("chat-alerts").addEventListener("change", () => post("/api/option", { name: "chat_alerts", on: $("chat-alerts").checked }));
+  $("restream-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (await post("/api/chat", { op: "restream_app", id: $("restream-id").value, secret: $("restream-secret").value })) {
+      $("restream-id").value = "";
+      $("restream-secret").value = "";
+    }
+  });
+  $("restream-connect").addEventListener("click", async () => {
+    try {
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "restream_connect" }) });
+      const result = await response.json();
+      if (response.ok && result.open) window.open(result.open, "_blank", "noopener");
+      else showError(result.error || "That did not work.");
+    } catch (err) {
+      showError("Producer is not running. Start it again with start.bat.");
+    }
+  });
+  $("restream-forget").addEventListener("click", () => post("/api/chat", { op: "restream_forget" }));
+  $("twitch-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (await post("/api/chat", { op: "twitch_client_id", value: $("twitch-client-id").value })) $("twitch-client-id").value = "";
+  });
+  $("twitch-sign-in").addEventListener("click", () => post("/api/chat", { op: "twitch_sign_in" }));
+  $("twitch-sign-out").addEventListener("click", () => post("/api/chat", { op: "twitch_sign_out" }));
   $("dota-set-up").addEventListener("click", () => post("/api/dota", { folder: $("dota-folder").value }));
   $("dota-remove").addEventListener("click", () => post("/api/dota", { remove: true }));
   $("diagnostics").addEventListener("click", async () => {
