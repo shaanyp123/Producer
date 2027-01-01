@@ -15,6 +15,8 @@ each person is, ten times a second.
 from __future__ import annotations
 
 import asyncio
+import logging
+import base64
 import json
 import os
 import re
@@ -35,6 +37,10 @@ CLIP_GAP_SECONDS = 1.5    # quiet needed before a bot's next sound counts as a n
 MAX_PEOPLE = 25
 MAX_RESTARTS = 5
 _ID = re.compile(r"^\d{5,25}$")
+
+
+MAX_WAITING = 6     # sentences waiting to be turned into text before the oldest is let go
+log = logging.getLogger("producer.discord")
 
 
 def _name(value: Any) -> str:
@@ -68,6 +74,13 @@ class DiscordBot:
         self._bot_heard: dict[str, float] = {}
         self._proc: subprocess.Popen | None = None
         self.health = {"packets": 0, "failed": 0}   # from the helper: sound packets seen, and those it couldn't decode
+        # Turning speech in the call into text (only when switched on). Set by the server:
+        self.to_text: Callable[[Any], str] | None = None                    # sound in, words out, on this PC
+        self.on_said: Callable[[str, str], Awaitable[Any]] | None = None     # who said it, and the words
+        self.wait_for: Callable[[], bool] = lambda: False                    # True while the talk key needs the engine
+        self.text_stats = {"sentences": 0, "heard_seconds": 0.0, "work_seconds": 0.0, "dropped": 0}
+        self._sentences: asyncio.Queue | None = None
+        self._worker: asyncio.Task | None = None
         self._restarts = 0
         self._last_sent = 0.0
         self._expiry: asyncio.TimerHandle | None = None
@@ -104,6 +117,11 @@ class DiscordBot:
             ],
             "bots": [m["name"] for m in self.members.values() if m["bot"]],
             "health": dict(self.health),
+            "transcribe": bool(self.config["discord_transcribe"]),
+            "me": self.config["discord_me"] if self.config["discord_me"] in self.members else None,
+            "left_out": [i for i in self.config["discord_left_out"] if i in self.members],
+            "text": {**self.text_stats, "heard_seconds": round(self.text_stats["heard_seconds"]),
+                     "work_seconds": round(self.text_stats["work_seconds"], 1)},
         }
 
     # ---- switching on and off ------------------------------------------------
@@ -154,11 +172,12 @@ class DiscordBot:
             return
         self._proc = proc
         threading.Thread(target=self._read, args=(proc,), daemon=True).start()
+        self._tell_helper()
 
     def _read(self, proc: subprocess.Popen) -> None:
         loop = self.loop
         for raw in proc.stdout:  # type: ignore[union-attr]
-            if len(raw) < 20_000:
+            if len(raw) < 20_000 or (len(raw) < 900_000 and raw.startswith(b'{"t":"speech"')):
                 loop.call_soon_threadsafe(self._line, proc, raw.decode("utf-8", "replace"))
         proc.wait()
         loop.call_soon_threadsafe(self._exited, proc)
@@ -233,6 +252,8 @@ class DiscordBot:
             self._levels(message.get("l"))
         elif kind == "health":
             self._health(message)
+        elif kind == "speech":
+            self._speech(message)
 
     def _health(self, message: dict[str, Any]) -> None:
         """How the listening itself is going: sound packets seen, and how many would not decode."""
@@ -300,6 +321,97 @@ class DiscordBot:
             if self._expiry:
                 self._expiry.cancel()
             self._expiry = self.loop.call_later(HOLD_SECONDS + 0.05, self._refresh)
+
+    # ---- turning speech into text ----------------------------------------------
+    #
+    # Only when you switch it on. Each person's sentence arrives from the helper as sound, is
+    # turned into words here on this PC, handed on as data for trackers, and the sound is
+    # dropped. Nothing is saved. People you leave out, bots, and (once you say which one is
+    # you) your own voice are never handed over by the helper in the first place; your own
+    # voice is already heard through your microphone.
+
+    def _skip(self) -> list[str]:
+        skip = list(self.config["discord_left_out"])
+        if self.config["discord_me"]:
+            skip.append(self.config["discord_me"])
+        return [i for i in skip if isinstance(i, str) and _ID.match(i)]
+
+    def _tell_helper(self) -> None:
+        proc = self._proc
+        if proc is None or getattr(proc, "stdin", None) is None:
+            return
+        order = json.dumps({"transcribe": bool(self.config["discord_transcribe"]), "skip": self._skip()})
+        try:
+            proc.stdin.write(order.encode() + b"\n")
+            proc.stdin.flush()
+        except (OSError, ValueError):
+            pass
+
+    async def set_transcribe(self, on: Any) -> None:
+        self.config.set("discord_transcribe", bool(on))
+        self._tell_helper()
+        await self.on_change()
+
+    async def set_me(self, user_id: Any) -> None:
+        if user_id is not None and (not isinstance(user_id, str) or user_id not in self.members or self.members[user_id]["bot"]):
+            raise ValueError("Unknown person.")
+        self.config.set("discord_me", user_id)
+        self._tell_helper()
+        await self.on_change()
+
+    async def leave_out(self, user_id: Any, out: Any) -> None:
+        if not isinstance(user_id, str) or not _ID.match(user_id):
+            raise ValueError("Unknown person.")
+        others = [i for i in self.config["discord_left_out"] if i != user_id]
+        self.config.set("discord_left_out", others + [user_id] if out else others)
+        self._tell_helper()
+        await self.on_change()
+
+    def _speech(self, message: dict[str, Any]) -> None:
+        user_id, pcm = message.get("u"), message.get("pcm")
+        member = self.members.get(user_id) if isinstance(user_id, str) else None
+        if (member is None or member["bot"] or not self.config["discord_transcribe"] or user_id in self._skip()
+                or not isinstance(pcm, str) or self.to_text is None or self.on_said is None or self.loop is None):
+            return      # checked again here, whatever the helper sent
+        if self._sentences is None:
+            self._sentences = asyncio.Queue()
+        if self._sentences.qsize() >= MAX_WAITING:
+            try:
+                self._sentences.get_nowait()          # falling behind: let the oldest go, keep up with now
+                self.text_stats["dropped"] += 1
+            except asyncio.QueueEmpty:
+                pass
+        self._sentences.put_nowait((user_id, pcm))
+        if self._worker is None or self._worker.done():
+            self._worker = self.loop.create_task(self._work())
+
+    async def _work(self) -> None:
+        while self._sentences is not None and not self._sentences.empty():
+            user_id, pcm = self._sentences.get_nowait()
+            waited = 0.0
+            while self.wait_for() and waited < 5:       # your own request always goes first
+                await asyncio.sleep(0.1)
+                waited += 0.1
+            try:
+                import numpy as np
+
+                audio = np.frombuffer(base64.b64decode(pcm), dtype="<i2").astype("float32") / 32768.0
+                if len(audio) < 16000 * 0.3 or len(audio) > 16000 * 20:
+                    continue
+                started = time.monotonic()
+                text = await self.loop.run_in_executor(None, self.to_text, audio)
+                self.text_stats["sentences"] += 1
+                self.text_stats["heard_seconds"] += len(audio) / 16000
+                self.text_stats["work_seconds"] += time.monotonic() - started
+            except Exception:
+                log.warning("Turning a Discord sentence into text failed", exc_info=True)   # the error only, never the words
+                continue
+            text = re.sub(r"\s+", " ", str(text or "")).strip()[:600]
+            if len(text.split()) >= 2 and user_id in self.members and user_id not in self._skip():
+                try:
+                    await self.on_said(self._label(user_id), text)
+                except Exception:
+                    log.warning("Passing on a Discord sentence failed", exc_info=True)
 
     # ---- panel controls ------------------------------------------------------
 

@@ -213,6 +213,11 @@ def create_app(
 
     discord = DiscordBot(config, WEB_DIR.parent / "discord", hub.broadcast, hub.send_voices, soundboard_clip)
     hub.discord = discord
+    # Speech in the call, turned into text on this PC when that is switched on. It goes to the
+    # trackers and nowhere else: nothing said in Discord, by anyone, is ever a command.
+    discord.to_text = voice.transcribe_other
+    discord.on_said = brain.heard_in_call
+    discord.wait_for = lambda: voice.state != "idle"
     core.panel_extras["discord"] = discord.view
     if updater is not None:
         updater.on_change = hub.broadcast
@@ -434,6 +439,12 @@ def create_app(
                 await discord.rename(body.get("id"), body.get("name"))
             elif op == "reset_talk_time":
                 await discord.reset_talk_time()
+            elif op == "transcribe":
+                await discord.set_transcribe(bool(body.get("on")))
+            elif op == "me":
+                await discord.set_me(body.get("id") or None)
+            elif op == "leave_out":
+                await discord.leave_out(body.get("id"), bool(body.get("out")))
             else:
                 raise ActionError("That request was not understood.")
             return {"did": "OK"}

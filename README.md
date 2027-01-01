@@ -97,6 +97,7 @@ Every widget in the control panel has an **Edit** button. It opens a small form 
 
 Under **Voice settings and cost** in the control panel:
 
+- **Parakeet** is a different kind of speech engine, and the one to try first if Producer mishears you: on an ordinary processor it is both quicker and more accurate than the Whisper choices, and it stays silent on silence instead of inventing words. It is a 650 MB one-time download. It tends to write numbers as words, which Producer copes with.
 - **Speech-to-text for the talk key**: pick a more accurate one if it often mishears you. It takes a moment longer after you let go of the key. The first use downloads it once.
 - **Understanding requests**: **Fast** costs a fraction of a cent per request. **Smarter** is better at vague or complicated requests and costs about 1 cent per request.
 - **Notes for Producer**: write down the names you use for things, your friends' names, the tickers you trade and how you like things done. Producer reads these with every request, and the speech-to-text uses them to spell names right.
@@ -246,6 +247,19 @@ The first start after installing Node.js takes an extra minute while start.bat i
 5. Back on the Discord page, click **OAuth2** in the left menu. Under **OAuth2 URL Generator** tick **bot**. Under **Bot Permissions** tick **View Channels** and **Connect**. Copy the link at the bottom, open it in your browser, pick your server, and click **Authorize**.
    - **If the server isn't yours:** only someone with the **Manage Server** permission can add a bot. Send that link to the server's owner or an admin, tell them what the bot does, and ask them to open it and click **Authorize**. The link is safe to share; the token is not.
    - Or make your own free server (the **+** at the bottom of Discord's server list), add the bot there, and have your friends join its voice channel.
+
+**Trackers that hear the whole call (off until you switch it on)**
+
+Tick **Turn speech in the call into text, for trackers** in the Discord section. From then on, the trackers you make can count what your friends say as well as what you say.
+
+- "Track how many times any of us blames a teammate": one number for the whole squad.
+- "Make a blame counter with parts for me, Dave and Sam that counts who gets blamed": a leaderboard. Producer works out whose part each remark belongs to; if it can't tell, it counts nothing.
+- It is done on your PC. Each person's sentence is turned into text, handed to the trackers, and the sound is dropped. What was said is never saved, never shown in the Activity list, and never put on stream. Only the counts change.
+- **Nothing said in Discord is ever a command**, whoever says it, including you. Commands stay on your talk key and the control panel.
+- **Everyone in the call needs to have agreed.** Your two friends have; anyone new needs asking first. Tick **leave out** next to anyone who hasn't agreed or asks to be left out: their speech is then never handed over at all.
+- Tick **this is me** next to your own name. Your voice is already heard through your microphone, so this stops it being counted twice.
+- The line under the switch shows how much work it is: "using 8% as much time as the speech itself took" is light. If it says it fell behind, pick a lighter speech engine (Parakeet is the lightest and the most accurate).
+- Cost: remarks are looked at together every few seconds, only while a tracker exists. Expect roughly 5 to 15 cents an hour in a talkative call.
 
 **If something isn't working**: double-click **discord-test.bat**. It joins the call for five minutes, shows who it hears, and saves a summary (no names in it) to `data\discord-test-result.txt`. Its first check runs three sound decoders taking turns, which is the case an earlier version failed with three people in a call.
 

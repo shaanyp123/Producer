@@ -129,3 +129,121 @@ def test_the_sound_decoder_copes_with_a_full_call():
     assert report["ok"], report["problems"]
     assert [r["people"] for r in report["results"]] == [1, 2, 3, 6]
     assert all(count == 0 for r in report["results"] for count in r["bad"])
+
+
+# ---- turning speech in the call into text ------------------------------------
+
+def sentence(seconds=2.0):
+    import base64
+
+    import numpy as np
+    return base64.b64encode((np.ones(int(16000 * seconds)) * 1000).astype("<i2").tobytes()).decode()
+
+
+class Helper:
+    """Stands in for the helper program's input, to see what Producer tells it."""
+
+    def __init__(self):
+        self.stdin = self
+        self.lines = []
+
+    def write(self, data):
+        self.lines.append(json.loads(data.decode()))
+
+    def flush(self):
+        pass
+
+
+def text_rig(words="my carry is useless"):
+    r = Rig()
+    r.proc = r.bot._proc = Helper()
+    r.said, r.heard_audio, r.busy = [], [], False
+
+    def to_text(audio):
+        r.heard_audio.append(len(audio) / 16000)
+        return words
+
+    async def on_said(who, text):
+        r.said.append((who, text))
+
+    r.bot.to_text, r.bot.on_said, r.bot.wait_for = to_text, on_said, lambda: r.busy
+    r.members()
+    return r
+
+
+async def finish(r):
+    for _ in range(50):
+        await asyncio.sleep(0.01)
+        if r.bot._worker is None or r.bot._worker.done():
+            break
+
+
+def test_nothing_in_the_call_is_turned_into_text_unless_you_switch_it_on():
+    async def go():
+        r = text_rig()
+        r.say(t="speech", u=FRIEND, ms=2000, pcm=sentence())
+        await finish(r)
+        assert r.said == [] and r.heard_audio == []                      # off: the sound is not even looked at
+        await r.bot.set_transcribe(True)
+        assert r.proc.lines[-1] == {"transcribe": True, "skip": []}     # the helper is told
+        r.say(t="speech", u=FRIEND, ms=2000, pcm=sentence())
+        await finish(r)
+        assert r.said == [("Dave", "my carry is useless")] and r.heard_audio == [2.0]
+        assert r.bot.view()["text"]["sentences"] == 1 and r.bot.view()["text"]["heard_seconds"] == 2
+        await r.bot.set_transcribe(False)
+        assert r.proc.lines[-1]["transcribe"] is False
+    run(go)
+
+
+def test_bots_strangers_people_left_out_and_your_own_voice_are_never_turned_into_text():
+    async def go():
+        r = text_rig()
+        await r.bot.set_transcribe(True)
+        await r.bot.leave_out(FRIEND, True)                              # Dave asked to be left out
+        assert r.proc.lines[-1] == {"transcribe": True, "skip": [FRIEND]}   # so the helper never hands his sound over...
+        for who in (FRIEND, SOUNDBOARD, "100000000000000777", 5):       # ...and it is refused here too, whatever arrives
+            r.say(t="speech", u=who, ms=2000, pcm=sentence())
+        await finish(r)
+        assert r.said == [] and r.heard_audio == []
+        await r.bot.leave_out(FRIEND, False)
+        await r.bot.set_me(ME)                                           # your own voice comes through your microphone instead
+        assert r.proc.lines[-1] == {"transcribe": True, "skip": [ME]} and r.bot.view()["me"] == ME
+        r.say(t="speech", u=ME, ms=2000, pcm=sentence())
+        r.say(t="speech", u=FRIEND, ms=2000, pcm=sentence())
+        await finish(r)
+        assert r.said == [("Dave", "my carry is useless")]
+        for bad in (SOUNDBOARD, "100000000000000777"):
+            try:
+                await r.bot.set_me(bad)
+                assert False, "a bot or a stranger can't be you"
+            except ValueError:
+                pass
+    run(go)
+
+
+def test_noise_too_short_or_too_long_and_single_words_are_dropped():
+    async def go():
+        r = text_rig("yeah")
+        await r.bot.set_transcribe(True)
+        r.say(t="speech", u=FRIEND, ms=2000, pcm=sentence())             # one word is not a remark
+        r.say(t="speech", u=FRIEND, ms=100, pcm=sentence(0.1))           # far too short
+        r.say(t="speech", u=FRIEND, ms=30000, pcm="not base64 !!")       # nonsense
+        await finish(r)
+        assert r.said == [] and r.heard_audio == [2.0]
+    run(go)
+
+
+def test_your_own_request_goes_first_and_falling_behind_drops_the_oldest():
+    async def go():
+        r = text_rig()
+        await r.bot.set_transcribe(True)
+        r.busy = True                                                    # you are mid-request on the talk key
+        for _ in range(9):
+            r.say(t="speech", u=FRIEND, ms=2000, pcm=sentence())
+        await asyncio.sleep(0.05)
+        assert r.heard_audio == []                                       # waiting for you
+        assert r.bot.view()["text"]["dropped"] >= 2                      # and the oldest were let go, to keep up with now
+        r.busy = False
+        await finish(r)
+        assert 1 <= len(r.said) <= 7
+    run(go)

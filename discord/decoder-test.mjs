@@ -67,5 +67,28 @@ try {
 }
 meter.free();
 
+// Sentences: speech is collected until the person stops, and short noises are dropped.
+{
+  const { createSentences, SENTENCE_GAP_MS } = await import("./loudness.mjs");
+  const talker = createMeter();
+  await talker.ready;
+  const sentences = createSentences();
+  let now = 1000;
+  let early = null;
+  for (let i = 0; i < 60; i++) {
+    early = early || sentences.add(talker.hear(voices[0][i]).samples, (now += 20));
+  }
+  if (early || sentences.finished(now + 100)) problems.push("a sentence ended while the person was still talking");
+  const done = sentences.finished(now + SENTENCE_GAP_MS + 10);
+  if (!done || Math.abs(done.ms - 1200) > 40) problems.push("a 1.2 second sentence came out as " + JSON.stringify(done && done.ms));
+  else if (Buffer.from(done.pcm, "base64").length !== (done.ms * 16) * 2) problems.push("the sentence's sound is the wrong size");
+  for (let i = 0; i < 5; i++) sentences.add(talker.hear(voices[0][i]).samples, (now += 20));
+  if (sentences.finished(now + 5000) !== null) problems.push("a tenth of a second of noise was treated as a sentence");
+  let cut = null;
+  for (let i = 0; i < 760 && !cut; i++) cut = sentences.add(talker.hear(voices[0][i % 120]).samples, (now += 20));
+  if (!cut || cut.ms < 14900 || cut.ms > 15100) problems.push("a long speech was not cut at fifteen seconds");
+  talker.free();
+}
+
 console.log(JSON.stringify({ ok: problems.length === 0, problems, results }));
 process.exit(problems.length ? 1 : 0);

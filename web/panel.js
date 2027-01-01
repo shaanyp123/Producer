@@ -495,7 +495,19 @@
         name.maxLength = 40;
         name.setAttribute("aria-label", "Name shown on stream");
         name.addEventListener("change", () => post("/api/discord", { op: "rename", id: person.id, name: name.value }));
-        fresh.append(el("span", "voice-dot"), name, el("span", "hint talk"));
+        const me = el("label", "hint who");
+        const meBox = el("input");
+        meBox.type = "checkbox";
+        meBox.className = "me";
+        meBox.addEventListener("change", () => post("/api/discord", { op: "me", id: meBox.checked ? person.id : null }));
+        me.append(meBox, " this is me");
+        const out = el("label", "hint who");
+        const outBox = el("input");
+        outBox.type = "checkbox";
+        outBox.className = "out";
+        outBox.addEventListener("change", () => post("/api/discord", { op: "leave_out", id: person.id, out: outBox.checked }));
+        out.append(outBox, " leave out");
+        fresh.append(el("span", "voice-dot"), name, el("span", "hint talk"), me, out);
         if (row) row.replaceWith(fresh);
         else list.append(fresh);
         row = fresh;
@@ -503,7 +515,20 @@
       const input = row.querySelector("input");
       input.title = "Shown on stream. Discord name: " + person.discord_name;
       if (document.activeElement !== input) input.value = person.name;
+      row.querySelector("input.me").checked = discord.me === person.id;
+      row.querySelector("input.out").checked = (discord.left_out || []).includes(person.id);
     });
+    if (document.activeElement !== $("discord-transcribe")) $("discord-transcribe").checked = Boolean(discord.transcribe);
+    const text = discord.text || {};
+    const health = discord.health || {};
+    const share = text.heard_seconds ? Math.round((100 * text.work_seconds) / text.heard_seconds) : 0;
+    $("discord-text-note").textContent =
+      (health.packets ? "Listening: " + health.failed + " of " + health.packets + " sound packets couldn't be decoded. " : "") +
+      (discord.transcribe && text.sentences
+        ? "Turned " + text.sentences + " sentences (" + text.heard_seconds + " seconds of speech) into text, using " + share +
+          "% as much time as the speech itself took" +
+          (text.dropped ? ". Fell behind and let " + text.dropped + " go: pick a lighter speech engine under Voice settings." : ".")
+        : "");
     renderVoices(liveVoices);
   }
 
@@ -1054,6 +1079,8 @@
     post("/api/option", { name: "speech_model", value: $("speech-model").value })
   );
   $("vision-mode").addEventListener("change", () => post("/api/option", { name: "vision", value: $("vision-mode").value }));
+  $("discord-transcribe").addEventListener("change", () =>
+    post("/api/discord", { op: "transcribe", on: $("discord-transcribe").checked }));
   $("dota-set-up").addEventListener("click", () => post("/api/dota", { folder: $("dota-folder").value }));
   $("dota-remove").addEventListener("click", () => post("/api/dota", { remove: true }));
   $("diagnostics").addEventListener("click", async () => {

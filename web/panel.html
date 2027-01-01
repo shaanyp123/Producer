@@ -149,6 +149,13 @@
     <button id="discord-reset" class="btn" type="button">Reset talk time</button>
   </div>
   <div id="discord-people"></div>
+  <div class="setting" id="discord-text">
+    <label><input id="discord-transcribe" type="checkbox"> Turn speech in the call into text, for trackers</label>
+    <p class="hint">Done on this PC. The words go to your trackers and nowhere else: nothing said in Discord, by anyone, is ever a command,
+      and what was said is never saved or shown. Everyone in the call needs to have agreed; tick <strong>leave out</strong> next to anyone who hasn't,
+      and tick <strong>this is me</strong> next to yourself (your own voice is already heard through your microphone).</p>
+    <p id="discord-text-note" class="hint"></p>
+  </div>
   <p class="setting"><label for="discord-noise">Ignore quiet noise (breathing, typing, clicks)</label>
     <select id="discord-noise">
       <option value="off">Off</option><option value="low">A little</option>

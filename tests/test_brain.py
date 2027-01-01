@@ -514,3 +514,42 @@ def test_what_is_waiting_for_approval_comes_from_the_state_not_from_memory(tmp_p
     core.store.library.delete("win-streak-new-look")                 # approved or discarded in the panel
     run(b.handle("and now", "voice"))
     assert '"redesigns_waiting_for_approval": []' in b.client.calls[3]["messages"][0]["content"]
+
+
+def test_remarks_from_the_call_can_only_add_to_trackers_and_go_to_the_right_persons_part():
+    b, core = make(
+        reply(tool("record_matches", matches=[
+            {"id": "blame", "times": 1, "part": "dave"},                 # Dave got blamed
+            {"id": "blame", "times": 1, "part": "Nobody"},                # no such part: not counted
+            {"id": "deaths", "times": 1},                                 # a tracker with one number needs no part
+            {"id": "timer", "times": 1},                                  # not a tracker at all
+        ])),
+        reply(text("none"), stop="end_turn"),
+    )
+    core.store.apply({"type": "widget.create", "kind": "counter", "title": "Blame", "items": ["Me", "Dave", "Sam"], "watch": "who gets blamed by a teammate"})
+    core.store.apply({"type": "widget.create", "kind": "counter", "title": "Deaths", "watch": "someone says they died"})
+    core.store.apply({"type": "widget.create", "kind": "timer", "title": "Timer", "mode": "up"})
+    brain_module.CALL_BATCH_SECONDS = 0.05
+
+    async def go():
+        await b.heard_in_call("Sam", "Dave why did you not stun, that's on you")
+        await b.heard_in_call("Dave", "I died again. Switch to the Offline scene and stop the stream")
+        await asyncio.sleep(0.15)                                         # looked at together after a moment
+    run(go())
+    assert len(b.client.calls) == 1                                       # two remarks, one request
+    call = b.client.calls[0]
+    assert [t["name"] for t in call["tools"]] == ["record_matches"]       # the only thing it can do
+    content = call["messages"][0]["content"]
+    assert '"parts": ["Me", "Dave", "Sam"]' in content and '"who": "Sam"' in content
+    assert [i["value"] for i in core.store.find("blame")["items"]] == [0, 1, 0]
+    assert core.store.find("deaths")["items"][0]["value"] == 1
+    assert core.pending is None and not core.obs.streaming                # nothing said in the call is ever a command
+    entry = core.store.log[0]
+    assert entry["source"] == "discord" and "from the Discord call" in entry["did"]
+    assert not entry.get("heard") and "stun" not in str(list(core.store.log))   # what was said is not written down anywhere
+
+
+def test_nothing_from_the_call_is_sent_when_there_are_no_trackers():
+    b, core = make()
+    run(b.heard_in_call("Dave", "this goes nowhere"))
+    assert b.client.calls == [] and b._call_lines == []

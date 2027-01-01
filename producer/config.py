@@ -15,6 +15,9 @@ DEFAULTS: dict[str, Any] = {
     "microphone": None,      # device name; None means "find the Yeti, else Windows default"
     "discord_on": False,     # the Discord call helper (who's talking, talk time, soundboard counter)
     "discord_noise": "low",  # how much quiet noise to ignore: off | low | medium | high
+    "discord_transcribe": False,  # turn speech in the call into text, on this PC, for trackers
+    "discord_me": None,           # which person in the call is you (your own voice is heard through your microphone instead)
+    "discord_left_out": [],       # people whose speech is never turned into text
     "discord_names": {},     # Discord user id -> the name to show on stream instead
     "speech_model": "base.en",  # speech-to-text for the talk key: base.en (fast) | small.en | medium.en (most accurate, slowest)
     "brain_model": "fast",      # which Claude model handles requests: fast (Haiku) | smart (Sonnet, about 20x the price)

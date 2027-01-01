@@ -229,3 +229,5 @@ body { padding-top: 22px; }
 .heads-up .alert strong { display: block; font-size: 16px; }
 .heads-up .alert .hint { display: block; margin: 2px 0 6px; }
 #warning-kinds label { margin-right: 14px; white-space: nowrap; }
+
+.person .who { margin-left: 10px; white-space: nowrap; }
