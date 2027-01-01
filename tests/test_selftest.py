@@ -114,7 +114,10 @@ def test_practice_requests_touch_nothing_real_and_no_key_means_skipped():
     assert real.store.widgets == {} and real.store.theme is None
 
 
-def test_the_pc_part_says_yes_no_or_cant_tell(tmp_path):
+def test_the_pc_part_says_yes_no_or_cant_tell(tmp_path, monkeypatch):
+    import producer.selftest as selftest_module
+    monkeypatch.setattr(selftest_module, "TICKER_WAIT", 0.5)
+
     async def go():
         core = Core(Store(), ObsClient(port=1))
         root = tmp_path
@@ -123,6 +126,7 @@ def test_the_pc_part_says_yes_no_or_cant_tell(tmp_path):
         assert rows["Start-up and undo files are in place"]["state"] == "no"
         assert rows["OBS is connected"]["state"] == "no" and rows["The overlay is open in OBS"]["state"] == "no"
         assert rows["The ticker's own page is being served"]["state"] == "no"
+        assert rows["TradingView's ticker loads in OBS"]["state"] == "unknown" and "no browser" in rows["TradingView's ticker loads in OBS"]["note"]
         assert rows["An Anthropic API key is saved"]["state"] == "no"
         assert "The replay buffer is switched on in OBS" not in rows            # not asked when OBS isn't there
         (root / "rollback.py").write_text("x")
@@ -136,7 +140,31 @@ def test_the_pc_part_says_yes_no_or_cant_tell(tmp_path):
             server.shutdown()
         assert rows["Start-up and undo files are in place"]["state"] == "yes" and rows["The overlay is open in OBS"]["state"] == "yes"
         assert rows["The ticker's own page is being served"]["state"] == "yes"
-        assert rows["TradingView answers from this PC"]["state"] in ("yes", "no", "unknown")     # whatever this machine's network allows
+        assert rows["TradingView's ticker loads in OBS"]["state"] == "unknown" and "didn't answer" in rows["TradingView's ticker loads in OBS"]["note"]
+        assert core.store.ticker_probe == 0 and "ticker_probe" not in core.store.overlay_view()      # the request is withdrawn afterwards
+
+        # The overlay's browser answers: its yes or no is what gets reported, matched to this run only.
+        for loaded, expected in ((True, "yes"), (False, "no")):
+            async def overlay_answers():
+                for _ in range(40):
+                    await asyncio.sleep(0.01)
+                    number = core.store.overlay_view().get("ticker_probe")
+                    if number:
+                        core.store.measure('{"type": "ticker", "loaded": true, "probe": 12345}')          # an old answer: ignored
+                        core.store.measure('{"type": "ticker", "loaded": %s, "probe": %d}' % (str(loaded).lower(), number))
+                        return
+            answering = asyncio.create_task(overlay_answers())
+            server = ticker.serve(0)
+            try:
+                rows = {r["what"]: r for r in await check_pc(core, root, server.server_address[1] - 1, parts)}
+            finally:
+                server.shutdown()
+            await answering
+            assert rows["TradingView's ticker loads in OBS"]["state"] == expected
+        for junk in ('{"type": "ticker", "loaded": "yes", "probe": 1}', '{"type": "ticker", "loaded": true}', '{"type": "ticker", "loaded": true, "probe": "x", "cmd": "undo"}'):
+            core.store.ticker_report = None
+            core.store.measure(junk)
+            assert core.store.ticker_report is None                    # only a plain yes/no with a number is read
         assert all(str(tmp_path) not in r["note"] for r in rows.values())        # no folder names in the results
     asyncio.run(go())
 

@@ -33,6 +33,10 @@ def test_widgets_show_a_hostile_one_reaches_nothing_and_other_websites_are_refus
     assert out["builtInBefore"] == "#39ff6a" and out["builtInAfter"] == "#5ecbff" and out["themeStatus"] == 200
     assert out["knobBefore"]["bar"] == "rgb(57, 255, 106)" and out["themeAfter"]["bar"] == "rgb(94, 203, 255)"
     assert out["badTheme"] == 400
+    # The self-test's ticker question was answered by the overlay's own browser (yes or no, not "couldn't tell").
+    rows = dict(out["selftestRows"])
+    assert rows["TradingView's ticker loads in OBS"] in ("yes", "no"), rows
+    assert rows["The overlay is open in OBS"] == "yes" and rows["The ticker's own page is being served"] == "yes"
     assert out["requestsThatReachedOutside"] == []
     assert not out["pwnedCreated"] and out["obsstudioInFrame"] == "undefined"
     # Another website cannot command Producer or listen to it.

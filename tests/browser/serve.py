@@ -33,5 +33,7 @@ print("designs", good.get("id"), bad.get("id"), flush=True)
 store.apply({"type": "custom.show", "template": good["id"]})
 store.apply({"type": "custom.show", "template": bad["id"], "slot": "top-right"})
 store.apply({"type": "custom.show", "template": knobby["id"], "slot": "bottom-left"})
+from producer import ticker
+ticker.serve(4748)
 core = Core(store, ObsClient(port=1))
 uvicorn.run(create_app(core, 4747, tmp / ".env", Config(tmp / "c.json"), use_voice=False), host="127.0.0.1", port=4747, log_level="warning")

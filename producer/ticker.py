@@ -22,6 +22,7 @@ from __future__ import annotations
 import html
 import logging
 import re
+import secrets
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,7 +33,13 @@ log = logging.getLogger("producer.ticker")
 MAX_SYMBOLS = 12
 SYMBOL = re.compile(r"[A-Z0-9_.!]{1,12}(?::[A-Z0-9_.!]{1,20})?")
 TV = "https://*.tradingview-widget.com https://*.tradingview.com"
-CSP = (f"default-src 'none'; script-src {TV}; connect-src {TV} wss://*.tradingview.com wss://*.tradingview-widget.com; "
+# The one script of our own on the ticker page. It tells the overlay whether TradingView's
+# widget loaded: a yes or a no, and nothing else. It is allowed by a one-time code in the page.
+REPORT = ("(function(){var done=false;function say(ok){if(done)return;done=true;parent.postMessage({type:'ticker',loaded:ok},'*');}"
+          "var s=document.querySelector('script[type=module]');if(s)s.addEventListener('error',function(){say(false);});"
+          "if(window.customElements&&customElements.whenDefined){customElements.whenDefined('tv-ticker-tape').then(function(){say(true);});}"
+          "setTimeout(function(){say(false);},10000);})();")
+CSP = (f"default-src 'none'; script-src {TV} 'nonce-NONCE'; connect-src {TV} wss://*.tradingview.com wss://*.tradingview-widget.com; "
        f"img-src {TV} data:; style-src {TV} 'unsafe-inline'; font-src {TV} data:; frame-src {TV}; worker-src blob:; "
        "form-action 'none'; base-uri 'none'")
 
@@ -49,11 +56,12 @@ def clean_symbols(symbols: Any) -> list[str]:
     return out[:MAX_SYMBOLS]
 
 
-def page(symbols: list[str]) -> str:
+def page(symbols: list[str], nonce: str = "") -> str:
     listed = html.escape(",".join(clean_symbols(symbols)), quote=True)
+    report = f'<script nonce="{html.escape(nonce, quote=True)}">{REPORT}</script>' if nonce else ""
     return ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Ticker</title>'
             "<style>html,body{margin:0;background:transparent;overflow:hidden}</style>"
-            '<script type="module" src="https://www.tradingview-widget.com/w/en/tv-ticker-tape.js"></script></head>'
+            '<script type="module" src="https://www.tradingview-widget.com/w/en/tv-ticker-tape.js"></script>' + report + '</head>'
             f'<body><tv-ticker-tape symbols="{listed}" theme="dark" transparent></tv-ticker-tape></body></html>')
 
 
@@ -67,11 +75,12 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         symbols = clean_symbols(urllib.parse.parse_qs(parts.query).get("s", [""])[0])
-        body = page(symbols).encode()
+        nonce = secrets.token_urlsafe(16)
+        body = page(symbols, nonce).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("Content-Security-Policy", CSP.replace("NONCE", nonce))
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")

@@ -231,6 +231,44 @@
   // The market ticker: TradingView's widget, in a page of its own at a different local
   // address. The frame may run scripts and keep its own identity, and nothing else:
   // no pop-ups, no forms, no moving this page somewhere else.
+  // The ticker's page says one thing back: whether TradingView's widget loaded. That yes or
+  // no is passed to Producer for the self-test. Only our own ticker frames are listened to.
+  const tickerFrames = new Map(); // iframe window -> the self-test's number (0 for the widget on stream)
+  addEventListener("message", (event) => {
+    if (!tickerFrames.has(event.source) || !event.data || event.data.type !== "ticker") return;
+    if (socket && socket.readyState === 1) {
+      socket.send(JSON.stringify({ type: "ticker", loaded: event.data.loaded === true, probe: tickerFrames.get(event.source) }));
+    }
+  });
+
+  function tickerAddress(symbols) {
+    return "http://127.0.0.1:" + (Number(location.port || 80) + 1) + "/ticker?s=" + encodeURIComponent(symbols.join(","));
+  }
+
+  function tickerFrame() {
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    frame.setAttribute("scrolling", "no");
+    return frame;
+  }
+
+  // The self-test asks: "can the ticker load here?" It is tried off-screen, so nothing shows on stream.
+  let lastProbe = 0;
+  function probeTicker(number) {
+    if (!number || number === lastProbe) return;
+    lastProbe = number;
+    const frame = tickerFrame();
+    frame.style.cssText = "position:absolute;left:-5000px;top:-5000px;width:600px;height:80px;border:0";
+    frame.src = tickerAddress(["SPY"]);
+    document.body.append(frame);
+    tickerFrames.set(frame.contentWindow, number);
+    setTimeout(() => {
+      tickerFrames.delete(frame.contentWindow);
+      frame.remove();
+    }, 14000);
+  }
+
   renderers.ticker = {
     build(node) {
       const frame = document.createElement("iframe");
@@ -241,8 +279,9 @@
       node.append(frame);
     },
     update(node, widget) {
-      const wanted = "http://127.0.0.1:" + (Number(location.port || 80) + 1) + "/ticker?s=" + encodeURIComponent((widget.symbols || []).join(","));
+      const wanted = tickerAddress(widget.symbols || []);
       const frame = node.querySelector("iframe");
+      tickerFrames.set(frame.contentWindow, 0);
       if (frame.dataset.showing !== wanted) {
         frame.dataset.showing = wanted;
         frame.src = wanted;
@@ -422,6 +461,7 @@
         build = message.build || build;
         applyTheme(message.theme);
         render(message.widgets);
+        probeTicker(message.ticker_probe);
         lastRects = ""; // Producer may have dropped its copy: always send a fresh measurement
         queueRects();
       }

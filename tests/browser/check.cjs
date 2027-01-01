@@ -62,6 +62,10 @@ const leakServer = http.createServer((q, r) => { hits.push(q.url.split("?")[0]);
     out.badTheme = await act({ type: "theme.set", accent: "red;background:url(http://127.0.0.1:9/x)" });
     await act({ type: "theme.set", preset: "producer" });
     out.imgInFrame = await kf.evaluate(() => document.querySelectorAll("img").length);
+    // the self-test asks this overlay whether the ticker loads; the overlay must answer yes or no (here: whatever this machine's network gives)
+    out.selftest = await panel.evaluate(() => fetch("/api/selftest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claude: false }) }).then(r => r.json()));
+    out.selftestRows = await panel.evaluate(() => [...document.querySelectorAll("#selftest-rows .check-row")].map(r => [r.querySelector(".what").textContent, r.className.split(" ")[1]]));
+    out.probeFramesLeft = await overlay.evaluate(() => [...document.querySelectorAll("body > iframe")].length);
     // another website trying the same things
     const evil = await b.newPage(); await evil.goto(leak + "/evilpage");
     out.evil = await evil.evaluate(async () => {

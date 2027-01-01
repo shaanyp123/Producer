@@ -24,6 +24,8 @@ def test_the_page_holds_only_the_symbols_and_tradingviews_documented_widget():
     text = page(["SPY", '"><script>alert(1)</script>', "NASDAQ:TSLA"])
     assert '<tv-ticker-tape symbols="SPY,NASDAQ:TSLA"' in text and "alert" not in text
     assert text.count("<script") == 1 and 'src="https://www.tradingview-widget.com/w/en/tv-ticker-tape.js"' in text
+    with_report = page(["SPY"], nonce="abc123")
+    assert with_report.count("<script") == 2 and '<script nonce="abc123">' in with_report and "type:'ticker',loaded:ok" in with_report
 
 
 def test_the_ticker_page_is_served_alone_and_may_only_talk_to_tradingview():
@@ -34,10 +36,13 @@ def test_the_ticker_page_is_served_alone_and_may_only_talk_to_tradingview():
             body, headers = answer.read().decode(), answer.headers
         assert 'symbols="SPY,NVDA"' in body
         policy = headers["Content-Security-Policy"]
-        assert policy == CSP and "default-src 'none'" in policy and "127.0.0.1" not in policy and "'self'" not in policy
+        nonce = body.split('<script nonce="')[1].split('"')[0]
+        assert policy == CSP.replace("NONCE", nonce) and len(nonce) >= 16 and "default-src 'none'" in policy and "127.0.0.1" not in policy and "'self'" not in policy
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/ticker?s=spy") as again:
+            assert nonce not in again.read().decode()                 # a fresh one-time code every time
         for directive in policy.split("; "):
             for source in directive.split()[1:]:
-                assert source in ("'none'", "'unsafe-inline'", "data:", "blob:") or source.endswith((".tradingview.com", ".tradingview-widget.com")), source
+                assert source in ("'none'", "'unsafe-inline'", "data:", "blob:", f"'nonce-{nonce}'") or source.endswith((".tradingview.com", ".tradingview-widget.com")), source
         assert "'unsafe-inline'" not in policy.split("script-src")[1].split(";")[0]
         for path in ("/", "/panel", "/api/action", "/ticker/../panel", "/overlay"):
             with pytest.raises(urllib.error.HTTPError) as err:

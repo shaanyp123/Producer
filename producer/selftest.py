@@ -43,7 +43,7 @@ from .state import ActionError, Store
 log = logging.getLogger("producer.selftest")
 
 Row = dict[str, str]
-TV_SCRIPT = "https://www.tradingview-widget.com/w/en/tv-ticker-tape.js"
+TICKER_WAIT = 13.0      # seconds to wait for the overlay's answer about the ticker
 NOT_REAL = ("obs.", "twitch.", "chat.", "reminder.", "check.", "recap.", "routine.")
 
 
@@ -129,13 +129,30 @@ async def check_pc(core: Core, root: Path, port: int, parts: dict[str, Any]) -> 
     status, _ = await asyncio.to_thread(_get, f"http://127.0.0.1:{port + 1}/ticker?s=SPY")
     add("The ticker's own page is being served", "yes" if status == 200 else "no",
         "" if status == 200 else f"Nothing answered on port {port + 1}. Another program may be using it.")
-    status, headers = await asyncio.to_thread(_get, TV_SCRIPT, {"Origin": f"http://127.0.0.1:{port + 1}"})
-    if status == 200 and headers.get("access-control-allow-origin"):
-        add("TradingView answers from this PC", "yes")
-    elif status == 200:
-        add("TradingView answers from this PC", "unknown", "It answered, but without the permission a page needs to load it. The ticker may stay empty.")
+    # Whether TradingView's ticker really loads is a question for the browser inside OBS, not for this
+    # program (TradingView turns away anything that isn't a browser). So the overlay is asked to load
+    # the ticker off-screen and say yes or no.
+    if not overlays:
+        add("TradingView's ticker loads in OBS", "unknown", "The overlay isn't open in OBS, so there was no browser to try it in.")
     else:
-        add("TradingView answers from this PC", "no", f"It answered {status or 'nothing'}. The ticker will be empty.")
+        store = core.store
+        store.ticker_probe, store.ticker_report = int(time.time() * 1000) % 1_000_000_000 + 1, None
+        number = store.ticker_probe
+        try:
+            await core.notify()
+            for _ in range(int(TICKER_WAIT * 4)):
+                await asyncio.sleep(0.25)
+                if store.ticker_report and store.ticker_report.get("probe") == number:
+                    break
+        finally:
+            store.ticker_probe = 0
+        answer = store.ticker_report if store.ticker_report and store.ticker_report.get("probe") == number else None
+        if answer is None:
+            add("TradingView's ticker loads in OBS", "unknown", "The overlay didn't answer. Refresh the Browser source in OBS and run this again.")
+        elif answer["loaded"]:
+            add("TradingView's ticker loads in OBS", "yes")
+        else:
+            add("TradingView's ticker loads in OBS", "no", "TradingView's widget did not load in OBS's browser, so the ticker will be an empty box.")
 
     # Chat, Dota, speech, Discord, Claude.
     chat = parts.get("chat")

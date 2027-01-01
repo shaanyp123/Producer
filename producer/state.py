@@ -123,6 +123,8 @@ class Store:
         self.log: deque[dict[str, Any]] = deque(maxlen=MAX_LOG)
         self._deleted_design: dict[str, Any] | None = None
         self.on_log = None  # set by the server: called with each new Activity line
+        self.ticker_probe = 0                      # non-zero while the self-test is asking the overlay to try the ticker
+        self.ticker_report: dict[str, Any] | None = None
         self.theme: dict[str, Any] | None = None   # the colours everything is drawn in; None means Producer's own
         self.rects: dict[str, list[int]] = {}  # widget id -> [left, top, width, height] on the 1920x1080 picture
         self._load()
@@ -178,6 +180,8 @@ class Store:
                 self._with_design(w) for w in self.widgets.values() if w.get("visible", True)
             ],
             "theme": theme_variables(self.theme),
+            # Set briefly by the self-test: "load the ticker off-screen and say whether it worked".
+            **({"ticker_probe": self.ticker_probe} if self.ticker_probe else {}),
         }
 
     def panel_view(self) -> dict[str, Any]:
@@ -202,6 +206,12 @@ class Store:
         try:
             message = json.loads(text)
         except ValueError:
+            return
+        if isinstance(message, dict) and message.get("type") == "ticker":
+            # The overlay's browser saying whether TradingView's ticker loaded. One yes or no, and the
+            # number of the check it answers; nothing else is read from it.
+            if isinstance(message.get("loaded"), bool) and isinstance(message.get("probe"), int):
+                self.ticker_report = {"loaded": message["loaded"], "probe": message["probe"], "at": time.time()}
             return
         rects = message.get("rects") if isinstance(message, dict) and message.get("type") == "rects" else None
         if not isinstance(rects, dict):
