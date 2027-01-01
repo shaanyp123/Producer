@@ -357,7 +357,8 @@ def test_overlay_never_gets_memory_or_spending(tmp_path):
     parts["memory"].add("fact", "Private thing", "me")
     with c.websocket_connect("/ws/overlay", headers={"Host": f"127.0.0.1:{PORT}", "Origin": BASE}) as overlay:
         message = overlay.receive_json()
-    assert set(message) == {"type", "widgets", "build"} and "Private" not in json.dumps(message)
+    assert set(message) == {"type", "widgets", "build", "theme"} and "Private" not in json.dumps(message)
+    assert len(message["theme"]) == 6 and all(len(v) == 7 and v.startswith("#") for v in message["theme"].values())   # six colour codes, nothing else
 
 
 def test_other_websites_cannot_touch_memory_or_levels(tmp_path):
