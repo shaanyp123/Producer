@@ -593,6 +593,42 @@
     });
   }
 
+  let routineOptions = "";
+  function renderRoutines(view) {
+    $("routine-list").replaceChildren(...view.routines.map((routine) => {
+      const row = el("div", "routine-row" + (routine.on ? "" : " off"));
+      const on = document.createElement("input");
+      on.type = "checkbox";
+      on.checked = routine.on;
+      on.setAttribute("aria-label", "On");
+      on.addEventListener("change", () => post("/api/action", { type: "routine.switch", id: routine.id, on: on.checked }));
+      const count = el("span", "hint", "ran " + routine.runs + (routine.undone ? ", undone " + routine.undone : ""));
+      const remove = el("button", "btn small", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => post("/api/action", { type: "routine.remove", id: routine.id }));
+      row.append(on, el("span", "said", routine.text), count, remove);
+      return row;
+    }));
+    const signature = JSON.stringify([view.triggers, view.steps]);
+    if (signature !== routineOptions) {
+      routineOptions = signature;
+      $("routine-when").replaceChildren(...view.triggers.map((t) => Object.assign(document.createElement("option"), { value: t.id, textContent: t.text })));
+      $("routine-do").replaceChildren(...view.steps.map((step) => Object.assign(document.createElement("option"), { value: step.id, textContent: step.text })));
+      $("routine-form").dataset.ready = "1";
+      routineFields(view);
+    }
+    $("routine-form").routineView = view;
+  }
+
+  function routineFields(view) {
+    const trigger = view.triggers.find((t) => t.id === $("routine-when").value) || {};
+    const step = view.steps.find((item) => item.id === $("routine-do").value) || {};
+    $("routine-scene").hidden = !trigger.needs_scene;
+    $("routine-target").hidden = !step.needs_target;
+    $("routine-amount").hidden = !step.needs_amount;
+    $("routine-text").hidden = !step.needs_text;
+  }
+
   function renderRecap(recap) {
     $("recap-section").hidden = recap.lines.length === 0;
     $("recap-lines").replaceChildren(...recap.lines.map((line) => el("p", "", line)));
@@ -1071,6 +1107,7 @@
     if (state.dota) renderDota(state.dota);
     if (state.chat) renderChat(state.chat);
     if (state.recap) renderRecap(state.recap);
+    if (state.routines) renderRoutines(state.routines);
     if (state.helpers) renderHelpers(state.helpers);
     if (state.discord) renderDiscord(state.discord);
     renderLog(state.log);
@@ -1151,6 +1188,18 @@
   $("discord-transcribe").addEventListener("change", () =>
     post("/api/discord", { op: "transcribe", on: $("discord-transcribe").checked }));
   for (const id of ["checklist-run", "checklist-again"]) $(id).addEventListener("click", () => post("/api/option", { name: "pre_stream_check" }));
+  for (const id of ["routine-when", "routine-do"]) {
+    $(id).addEventListener("change", () => $("routine-form").routineView && routineFields($("routine-form").routineView));
+  }
+  $("routine-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const step = { do: $("routine-do").value };
+    if (!$("routine-target").hidden) step.target = $("routine-target").value;
+    if (!$("routine-amount").hidden && $("routine-amount").value) step.amount = Number($("routine-amount").value);
+    if (!$("routine-text").hidden) step.text = $("routine-text").value;
+    const made = await post("/api/action", { type: "routine.create", when: $("routine-when").value, scene: $("routine-scene").value, steps: [step] });
+    if (made) for (const id of ["routine-scene", "routine-target", "routine-amount", "routine-text"]) $(id).value = "";
+  });
   $("recap-draft").addEventListener("click", () => post("/api/option", { name: "recap_draft" }));
   $("checklist-close").addEventListener("click", () => post("/api/option", { name: "checklist_clear" }));
   $("twitch-channel").addEventListener("change", () => post("/api/option", { name: "twitch_channel", value: $("twitch-channel").value }));

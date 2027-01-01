@@ -297,6 +297,8 @@ Highest value first, across all areas.
 15. **Per-stream spending cap** beside the monthly one.
 16. **A call health line** in the panel: received, lost, failed, per person.
 
+> **Built since, 1 January 2027:** Parakeet speech engine (optional), Discord transcription for trackers, chat (Twitch with no sign-in, Kick through Restream, Twitch sign-in for followers, markers, clips and title), reminders, the pre-stream check, the end-of-stream recap, the fast on-PC path for plain requests with misheard-name correction, and routines with switch-off-on-undo (fault 11, for routines). Still open: faults 9 and 13 (verified updates, exact pins), knobs/themes/drag-to-place for designed widgets, the regression set from real requests, and markets.
+
 ## Suggested order of work
 
 1. **Fix what is broken.** Faults 1 to 8, each with a test that proves it. This closes two of the four open problems in the brief.

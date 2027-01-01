@@ -248,3 +248,8 @@ body { padding-top: 22px; }
 .check-row.no .mark { color: var(--red); }
 .check-row.unknown .mark { color: #ffd75e; }
 .check-row .what { font-weight: 800; }
+
+.routine-row { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.routine-row .said { flex: 1; font-weight: 700; }
+.routine-row.off .said { opacity: .5; }
+#routine-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

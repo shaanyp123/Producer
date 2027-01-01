@@ -34,6 +34,7 @@ from .updater import UpdateError, Updater
 from . import diagnostics, logs
 from .chat import Chat, read_twitch
 from .restream import Restream
+from .routines import Routines
 from .twitch import Twitch
 from .dota import Dota
 from .events import Events
@@ -203,6 +204,9 @@ def create_app(
                  "" if brain.client is not None else "Add your Anthropic API key in the control panel."),
     ]
     core.panel_extras["helpers"] = helpers.view
+    routines = Routines(core, config, events)
+    core.routines = routines
+    core.panel_extras["routines"] = routines.view
     recap = Recap(core, events, data_dir / "recaps" if data_dir else None)
     core.recap = recap
     brain.quick = lambda: bool(config["quick_commands"])

@@ -205,6 +205,20 @@ TOOLS = [
           {"from_name": {**_S, "description": "The viewer's name as the streamer said it. Leave out for the very latest message."},
            "containing": {**_S, "description": "A word or two from the message, only if the streamer quoted it."},
            "hide": {**_B, "description": "True to take the message off the stream."}}),
+    _tool("routine", "Make a standing routine the streamer asks for in so many words (“whenever I go live, start recording and show the deaths counter”, "
+          "“when a Dota match starts switch to Gaming”), or remove or switch one off. Only for “whenever / every time / when X happens” requests. "
+          "Routines set off by Dota can only change what is displayed (scenes, sources, widgets, counters, timers).",
+          {"when": {"type": "string", "enum": ["go_live", "stream_ends", "recording_starts", "recording_stops", "scene_is", "dota_match_starts",
+                                               "dota_match_ends", "dota_win", "dota_loss", "dota_death", "dota_roshan", "dota_paused"]},
+           "scene": {**_S, "description": "For scene_is: the scene name."},
+           "steps": {"type": "array", "items": {"type": "object", "properties": {
+               "do": {"type": "string", "enum": ["switch_scene", "show_source", "hide_source", "show_widget", "hide_widget", "add_to_counter", "reset_counter",
+                                                 "start_timer", "reset_timer", "mute", "unmute", "start_recording", "stop_recording", "clip", "remind_me"]},
+               "target": {**_S, "description": "The scene, source, widget, counter, timer or audio input it applies to."},
+               "amount": {**_N, "description": "For add_to_counter: how many. For remind_me: minutes later."},
+               "text": {**_S, "description": "For remind_me: the reminder."}}, "required": ["do"]}},
+           "remove": {**_S, "description": "To remove a routine instead: a few words of it, as the streamer described it."},
+           "switch_off": {**_S, "description": "To switch a routine off without removing it: a few words of it."}}),
     _tool("stream_recap", "Tell the streamer how their last finished stream went (length, results, clips, followers), or, only if they ask for it, "
           "have title ideas and a short social post drafted from those facts.",
           {"draft_titles_and_post": {**_B, "description": "True only if they asked for titles or a post to be written."}}),
@@ -304,6 +318,12 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "obs.record", "active": g("recording")}
     if name == "chat_message":
         return {"type": "chat.unfeature"} if g("hide") else {"type": "chat.feature", "who": g("from_name"), "words": g("containing")}
+    if name == "routine":
+        if g("remove"):
+            return {"type": "routine.remove", "id": g("remove")}
+        if g("switch_off"):
+            return {"type": "routine.switch", "id": g("switch_off"), "on": False}
+        return {"type": "routine.create", "when": g("when"), "steps": g("steps"), "scene": g("scene")}
     if name == "stream_recap":
         return {"type": "recap.draft" if g("draft_titles_and_post") else "recap.show"}
     if name == "reminder":

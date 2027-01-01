@@ -33,6 +33,8 @@ class Core:
         self.store = store
         self.obs = obs
         self.chat: Any = None       # set by the server: live chat, read as data
+        self.routines: Any = None   # set by the server: "when this happens, do that"
+        self.after_undo: list[Any] = []
         self.recap: Any = None      # set by the server: the summary of the last stream
         self.recap_draft: Any = None
         self.helpers: Any = None    # set by the server: private warnings, reminders, the pre-stream check
@@ -82,11 +84,25 @@ class Core:
         if not isinstance(action, dict):
             raise ActionError("That request was not understood.")
         kind = str(action.get("type", ""))
-        if automatic and kind in ("obs.stream", "undo", "twitch.title", "twitch.clip", "recap.draft"):
+        if automatic and (kind in ("obs.stream", "undo", "twitch.title", "twitch.clip", "recap.draft", "widget.remove") or kind.startswith("routine.")):
             raise ActionError("Producer never does that by itself.")
         try:
             if kind == "undo":
-                return await self._undo()
+                did = await self._undo()
+                for listener in self.after_undo:
+                    listener()
+                return did
+            if kind.startswith("routine."):
+                # Making, removing or switching a routine. Only ever from your own request or the control panel.
+                if self.routines is None:
+                    raise ActionError("That isn't available right now.")
+                if kind == "routine.create":
+                    return self.routines.create(action.get("when"), action.get("steps"), action.get("scene"))
+                if kind == "routine.remove":
+                    return self.routines.remove(action.get("id"))
+                if kind == "routine.switch":
+                    return self.routines.switch(action.get("id"), action.get("on"))
+                raise ActionError("That request was not understood.")
             if kind.startswith("obs."):
                 return await self._obs(action, remember=True)
             if kind in ("recap.show", "recap.draft"):

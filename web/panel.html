@@ -323,6 +323,21 @@
   <div id="recap-written"></div>
 </section>
 
+<section id="routines-section">
+  <h2>Routines</h2>
+  <p class="hint">“When this happens, do that.” Say one with your talk key (“whenever I go live, start recording”), or add one here. Only you can make them. They never start or stop the stream, and every run shows in Activity.</p>
+  <div id="routine-list"></div>
+  <form id="routine-form">
+    <select id="routine-when" aria-label="When"></select>
+    <input id="routine-scene" type="text" placeholder="scene name" maxlength="80" hidden>
+    <select id="routine-do" aria-label="Do"></select>
+    <input id="routine-target" type="text" placeholder="which one" maxlength="80">
+    <input id="routine-amount" type="number" min="1" max="720" step="1" placeholder="how many" hidden>
+    <input id="routine-text" type="text" placeholder="reminder" maxlength="120" hidden>
+    <button class="btn" type="submit">Add routine</button>
+  </form>
+</section>
+
 <section id="helpers-section">
   <h2>Before you go live</h2>
   <button id="checklist-run" class="btn" type="button">Run the pre-stream check</button>

@@ -363,6 +363,25 @@ Plain requests are understood on your PC without Claude: **"switch to gaming"**,
 
 This only happens when the whole sentence is one of those plain shapes and any name in it matches exactly one of your scenes, sources or counters (a slightly misheard name is accepted only if it is close to one name and not to any other). "Switch to gaming when the match starts" is not plain, so it goes to Claude as before. Starting or stopping the stream is never handled this way. You can switch this off under **Understanding requests** in the control panel.
 
+## Routines: "when this happens, do that"
+
+Say one with your talk key, or add one in the **Routines** section of the control panel:
+
+- "Whenever I go live, start recording and show the deaths counter."
+- "When I switch to BRB, mute my mic."
+- "When a Dota match starts, switch to Gaming." / "When I die in Dota, add one to deaths."
+
+A routine can start when you go live, when the stream or a recording starts or ends, when you switch to a scene, or when a Dota match starts, ends (or you win or lose), pauses, you die, or Roshan dies.
+
+The limits, on purpose:
+
+- **Only you can make one.** Nothing in chat, in Discord, on screen or learned by Producer can create, change or set off a routine.
+- **A routine can never start or stop the stream**, change your Twitch title, remove a widget or make another routine.
+- **What the game reports can only change what's displayed**: scenes, sources, widgets, counters and timers. Only things you do yourself (going live, switching scene, recording) can also mute, record, clip or set a reminder.
+- **Every run is written in Activity**, with which routine and why. They never run silently.
+- **Undo teaches it.** If you undo what a routine just did twice running, it switches itself off and tells you. The panel shows how often each has run and been undone.
+- Routines can't set each other off in a loop, and the same one waits ten seconds before running again.
+
 ## Reminders and the pre-stream check
 
 - **"In ten minutes remind me to check the bracket."** When it's due, the reminder appears in the Heads up box at the top of the control panel, as text only. **Done** clears it; **Remind me again in 10 minutes** puts it off. Reminders survive a restart. "Cancel the bracket reminder" removes one.
