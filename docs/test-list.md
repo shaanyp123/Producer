@@ -1,0 +1,112 @@
+# Test list: everything built since the research
+
+Nothing below has run on your PC yet. It all passes its tests here (221 of them, including a real browser), against stand-ins for OBS, Twitch, Restream, Dota and Claude. Your PC is the real test.
+
+Work down the list in order. Each part says what to do and what you should see. If something doesn't match, note the number and click **Copy diagnostics** in the control panel (under "If something isn't working"), then paste both to me.
+
+## 0. Get the new version
+
+1. Not live. In the control panel, **Settings and updates → Check for updates → Update and restart**.
+2. The black window installs a few new pieces the first time (a minute or two). It needs the internet for this.
+3. The control panel comes back by itself.
+
+**Two things behave differently from before, on purpose:**
+
+- **Watching the stream now stops on any scene that shows a window or your whole screen** (your Display scene), so nothing private is sent to Claude. To allow a scene, choose **Fine to send** for it under **Seeing the stream**.
+- **Simple requests no longer go to Claude.** "Switch to gaming" and "add a death" happen instantly on your PC.
+
+## 1. No setup needed
+
+| # | Do this | You should see |
+|---|---|---|
+| 1.1 | Say **"switch to Gaming"** (use a real scene name) | It switches at once. Activity shows it. Spending doesn't go up. |
+| 1.2 | Make a counter, then say **"add a death"**, **"minus one death"**, **"undo"** | Each happens instantly. |
+| 1.3 | Say **"switch to gaming when the match starts"** | This one is not plain, so it takes a second (Claude) and should make a routine (see 6). |
+| 1.4 | Say one request with three parts: **"make a kills counter, add two to it and move it to the top right"** | All three happen. Activity says "(finished in N steps)". |
+| 1.5 | Hold the talk key for a very short word, ten times | It hears you every time. The Talk section shows "missed key" only if Windows dropped one. |
+| 1.6 | In **Widgets**, drag a box on the little map | The widget moves on stream to where you dropped it. Arrow keys nudge it. |
+| 1.7 | Say **"in two minutes remind me to drink water"** | Two minutes later it appears in **Heads up** at the top. No sound. |
+| 1.8 | Say **"am I ready to go live?"** | A checklist with ticks, crosses and question marks. Mute your mic in OBS and run it again: the mic line turns to a cross. |
+| 1.9 | Mute your mic in OBS and talk for a few seconds | "You're talking but … is muted" appears in Heads up. Unmute: it goes away. |
+| 1.10 | Double-click start.bat while Producer is already running | It says Producer is already running instead of starting a second copy. |
+| 1.11 | Click **Copy diagnostics** | A text report with no keys or passwords in it. |
+
+## 2. Speech: Parakeet
+
+1. In the control panel, set **Speech-to-text for the talk key** to **Parakeet**. First use downloads 650 MB once.
+2. Say ten normal requests.
+
+You should see: it answers faster than before and mishears less. If Windows blocks it from loading (Smart App Control), the panel says so and you can pick the old engine again. Tell me if that happens.
+
+## 3. Clips and instant replay
+
+1. In OBS: **Settings → Output → Replay Buffer → Enable**. Producer can do this if you say **"turn on the replay buffer"**.
+2. Say **"clip that"**. A file appears in your OBS recordings folder and Activity names it.
+3. Say **"instant replay"**. The last few seconds play on stream, with no sound through your speakers. **"Stop the replay"** ends it early.
+
+This was built against a stand-in for OBS, so it is the part most likely to need a fix. Tell me exactly what it says if it refuses.
+
+## 4. Dota 2
+
+1. In the control panel's **Dota 2** section click **Set up**. It writes one small settings file into your Dota folder. Restart Dota.
+2. Say **"make a Dota record widget"** and **"make a KDA widget"**.
+3. Play a match (a bot match is fine).
+
+You should see: KDA follows the game, the record adds a win or loss at the end, and a Roshan timer is offered when Roshan dies. Also built against a stand-in, so watch for wrong numbers.
+
+## 5. Chat
+
+| # | Do this | You should see |
+|---|---|---|
+| 5.1 | In **Chat**, type your Twitch channel name | "Reading Twitch chat". Messages appear in the list. No sign-in asked for. |
+| 5.2 | Make a poll, then type `1` in your own chat from your phone | One vote. Type `2`: your vote moves. |
+| 5.3 | Say **"show that last message from (name)"** | That message shows on stream for about 25 seconds. **"Hide the chat message"** removes it. |
+| 5.4 | Type "switch to BRB" or "!undo" in chat | Nothing happens. Chat is never a command. |
+| 5.5 | **Kick**: follow "Kick chat, through Restream" in the README's Chat section | After connecting, Kick messages appear once you're live through Restream. If Restream's free plan refuses, the section says it can't connect: tell me. |
+| 5.6 | **Twitch sign-in**: follow "Followers, markers, clips and the title" in the README | A short code to type at twitch.tv/activate. Then, while live: **"mark that"**, **"make a Twitch clip"**, **"change the title to test"**. |
+| 5.7 | Tick the alerts box and have a friend follow | A short silent alert on stream. |
+
+## 6. Routines
+
+1. Say **"whenever I switch to BRB, mute my mic"**. It appears in the **Routines** section.
+2. Switch to BRB. The mic mutes and Activity says which routine did it.
+3. Say **"undo"**. Do steps 2 and 3 again. The routine switches itself off and says so.
+4. Try **"when a Dota match starts, mute my mic"**. It refuses: the game can only change what's displayed.
+5. Try **"whenever I go live, start the stream"** or anything about stopping the stream. It refuses.
+
+## 7. Discord call
+
+1. Run **discord-test.bat** first. It should say the sound decoder is fine with three people talking at once (this was the bug that broke it before).
+2. Join the call with both friends. The talking indicator and talk time should follow all three of you.
+3. Tick **Turn speech in the call into text, for trackers** in the Discord section, and make a tracker ("count every time someone says gg").
+4. Have a friend say it.
+
+You should see: the count goes up, Activity says "(from the Discord call)", and their words appear nowhere. Expected cost with this on: about 5 to 15 cents an hour.
+
+## 8. A real stream
+
+1. Go live as normal (you still click Confirm; nothing else can start or stop the stream).
+2. Stream for at least a few minutes with some of the above running.
+3. Stop the stream.
+
+You should see: **Your last stream** in the control panel, with length, scenes, results, clips and cost. **Draft titles and a post** writes three titles and a post from those facts (a fraction of a cent).
+
+## What it costs
+
+- Everything in parts 1, 3, 4, 5, 6 and the recap itself: free. It runs on your PC.
+- A request Claude handles: a fraction of a cent, as before, plus about $0.0003 for a final "anything left?" check.
+- Discord transcription for trackers: about 5 to 15 cents an hour, only while switched on and only when something is said.
+- Titles and a post: a fraction of a cent, only when you ask.
+
+## Not built yet, and why
+
+- **Markets** (live prices, a ticker). Needs two decisions from you, below.
+- **Safer updates** (checking each download against a signed list, and one-click "go back"), and **pinning exact versions** of the pieces Producer installs. These change how installing and updating work, so I want your PC in the loop while I do them.
+- **Knobs and themes for designed widgets** (change a colour or size without a redesign). Left until the multi-step fix (1.4) is proven against the real Claude, since it builds on the same part.
+- **A saved set of your real requests to re-test against** after every change. It needs real requests from your sessions to be worth anything; I can start collecting once you've used this version.
+
+## Decisions that are yours
+
+1. **Market data.** Robinhood's own terms don't allow showing its quotes on a stream, and no free provider licenses live stock and options prices for public display. My recommendation: a TradingView ticker for what viewers see (free, and TradingView allows broadcast), and private price alerts in the control panel only. The TradingView ticker would be the one thing on the overlay that loads from the internet, which is an exception to "widgets have no network", so it needs your yes.
+2. **A licence for the repository.** It is public with no licence file, which legally means "all rights reserved". Fine to leave. If you want others to be able to reuse it, MIT is the simple choice.
+3. **Clipping automatically on Dota moments** (a rampage, an Aegis steal). Easy to add, but your rules say game data may only change displays, so it needs you to ask for it.
