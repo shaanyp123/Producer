@@ -91,6 +91,14 @@ You should see: the count goes up, Activity says "(from the Discord call)", and 
 
 You should see: **Your last stream** in the control panel, with length, scenes, results, clips and cost. **Draft titles and a post** writes three titles and a post from those facts (a fraction of a cent).
 
+## 9. Added after your go-ahead: market ticker and Dota clips
+
+| # | Do this | You should see |
+|---|---|---|
+| 9.1 | Say **"put up a ticker with SPY, NVDA and Tesla"** | A scrolling strip along the bottom with those three and TradingView's name. US stock prices are delayed. **This is the one feature I could not try at all**: TradingView refuses connections from the machine I build on. If the strip is empty, tell me. |
+| 9.2 | Say **"change the ticker to Bitcoin and SPY"**, then **"hide the ticker"** | It changes, then goes. |
+| 9.3 | In a Dota bot match with the replay buffer on, get three kills within about 18 seconds of each other | About six seconds after the last kill, Activity says it saved a clip "(by itself, because you got a triple kill)". |
+
 ## What it costs
 
 - Everything in parts 1, 3, 4, 5, 6 and the recap itself: free. It runs on your PC.
@@ -100,13 +108,13 @@ You should see: **Your last stream** in the control panel, with length, scenes, 
 
 ## Not built yet, and why
 
-- **Markets** (live prices, a ticker). Needs two decisions from you, below.
+- **Private price alerts.** Needs one decision from you, below.
 - **Safer updates** (checking each download against a signed list, and one-click "go back"), and **pinning exact versions** of the pieces Producer installs. These change how installing and updating work, so I want your PC in the loop while I do them.
 - **Knobs and themes for designed widgets** (change a colour or size without a redesign). Left until the multi-step fix (1.4) is proven against the real Claude, since it builds on the same part.
 - **A saved set of your real requests to re-test against** after every change. It needs real requests from your sessions to be worth anything; I can start collecting once you've used this version.
 
 ## Decisions that are yours
 
-1. **Market data.** Robinhood's own terms don't allow showing its quotes on a stream, and no free provider licenses live stock and options prices for public display. My recommendation: a TradingView ticker for what viewers see (free, and TradingView allows broadcast), and private price alerts in the control panel only. The TradingView ticker would be the one thing on the overlay that loads from the internet, which is an exception to "widgets have no network", so it needs your yes.
-2. **A licence for the repository.** It is public with no licence file, which legally means "all rights reserved". Fine to leave. If you want others to be able to reuse it, MIT is the simple choice.
-3. **Clipping automatically on Dota moments** (a rampage, an Aegis steal). Easy to add, but your rules say game data may only change displays, so it needs you to ask for it.
+1. **Private price alerts** (a heads-up in the control panel when a stock crosses a level you name). The free provider I'd use is Alpaca, with a data key only. But Alpaca is a brokerage, you would have to open an account with it, and your rule says Robinhood is the only brokerage connection allowed. So I have not built this. Say yes to an Alpaca data-only key and I will; or say no and the ticker plus your spoken trades is the whole of Markets.
+
+Already decided by you on 1 January 2027: the TradingView ticker, an MIT licence for the repository, and automatic clips on Dota moments.

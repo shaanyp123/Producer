@@ -228,6 +228,28 @@
     },
   };
 
+  // The market ticker: TradingView's widget, in a page of its own at a different local
+  // address. The frame may run scripts and keep its own identity, and nothing else:
+  // no pop-ups, no forms, no moving this page somewhere else.
+  renderers.ticker = {
+    build(node) {
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+      frame.setAttribute("referrerpolicy", "no-referrer");
+      frame.setAttribute("scrolling", "no");
+      frame.title = "Market ticker";
+      node.append(frame);
+    },
+    update(node, widget) {
+      const wanted = "http://127.0.0.1:" + (Number(location.port || 80) + 1) + "/ticker?s=" + encodeURIComponent((widget.symbols || []).join(","));
+      const frame = node.querySelector("iframe");
+      if (frame.dataset.showing !== wanted) {
+        frame.dataset.showing = wanted;
+        frame.src = wanted;
+      }
+    },
+  };
+
   renderers.talktime = {
     build(node) {
       titled(node, "voice-rows");

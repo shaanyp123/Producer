@@ -328,7 +328,10 @@ def create_app(
         # straight into its frame, so it still shows, but it cannot send itself
         # (and its data) to a website. And none of our pages may be shown inside
         # another page, so nothing can trick a click on the control panel.
-        response.headers["Content-Security-Policy"] = "frame-src 'none'; frame-ancestors 'none'; object-src 'none'"
+        # The one exception: the overlay may frame the market ticker's own local page
+        # (see ticker.py), which is a different address and so a different website to the browser.
+        frames = f"http://127.0.0.1:{port + 1}" if request.url.path == "/overlay" else "'none'"
+        response.headers["Content-Security-Policy"] = f"frame-src {frames}; frame-ancestors 'none'; object-src 'none'"
         return response
 
     @app.get("/")

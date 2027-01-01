@@ -150,3 +150,7 @@ html, body {
 .talk-row .bar { height: 14px; background: rgba(255, 255, 255, 0.12); border-radius: 99px; overflow: hidden; }
 .talk-row.talking .voice-name, .talk-row.talking .talk-clock { color: var(--green); }
 .talk-clock { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* The market ticker is TradingView's own widget, so it keeps TradingView's look and its attribution. */
+.widget-ticker { padding: 0; background: rgba(5, 10, 6, .88); border: 2px solid #1f6b36; border-radius: 8px; overflow: hidden; }
+.widget-ticker iframe { display: block; width: 1860px; height: 78px; border: 0; background: transparent; }

@@ -26,7 +26,7 @@ SLOTS = (
     "bottom-center",
     "bottom-right",
 )
-KINDS = ("counter", "timer", "poll", "goal", "note", "trades", "custom", "talking", "talktime")
+KINDS = ("counter", "timer", "poll", "goal", "note", "trades", "custom", "talking", "talktime", "ticker")
 COUNTER_FEEDS = ("soundboard", "dota.record", "dota.kda")
 NOTE_FEEDS = ("dota.buyback", "chat.featured", "chat.alert")
 DEFAULT_SLOT = {
@@ -39,6 +39,7 @@ DEFAULT_SLOT = {
     "custom": "top-left",
     "talking": "bottom-left",    # who is talking in the Discord call
     "talktime": "bottom-right",  # how long each person has talked
+    "ticker": "bottom-center",   # TradingView's market ticker, for symbols the streamer named
 }
 MAX_UNDO = 50
 MAX_LOG = 100
@@ -366,6 +367,15 @@ class Store:
 
     _fill_talktime = _fill_talking
 
+    def _fill_ticker(self, widget: dict[str, Any], action: dict[str, Any]) -> None:
+        from .ticker import clean_symbols
+
+        widget["symbols"] = clean_symbols(action.get("symbols"))
+        if not widget["symbols"]:
+            raise ActionError("Say which tickers to show, for example SPY, NVDA and AAPL.")
+        if any(w["kind"] == "ticker" for w in self.widgets.values()):
+            raise ActionError("There is already a market ticker. Change its symbols instead.")
+
     def _fill_timer(self, widget: dict[str, Any], action: dict[str, Any]) -> None:
         mode = action.get("mode", "down")
         if mode not in ("down", "up"):
@@ -468,6 +478,14 @@ class Store:
             widget["placed_at"] = time.time()  # the streamer chose this spot: the watcher leaves it alone
         if action.get("slot") is not None and "moved to" in " ".join(done):
             self.rects.pop(widget["id"], None)  # it jumped somewhere else; wait for a fresh measurement
+        if action.get("symbols") is not None and widget["kind"] == "ticker":
+            from .ticker import clean_symbols
+
+            symbols = clean_symbols(action["symbols"])
+            if not symbols:
+                raise ActionError("Say which tickers to show, for example SPY, NVDA and AAPL.")
+            widget["symbols"] = symbols
+            done.append("now showing " + ", ".join(symbols))
         if action.get("text") is not None and widget["kind"] == "note":
             text = _clean_text(action["text"], MAX_NOTE)
             if not text:

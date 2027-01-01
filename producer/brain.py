@@ -219,6 +219,11 @@ TOOLS = [
                "text": {**_S, "description": "For remind_me: the reminder."}}, "required": ["do"]}},
            "remove": {**_S, "description": "To remove a routine instead: a few words of it, as the streamer described it."},
            "switch_off": {**_S, "description": "To switch a routine off without removing it: a few words of it."}}),
+    _tool("market_ticker", "Show a scrolling market ticker on stream for ticker symbols the streamer names (“put up a ticker with SPY, NVDA and Tesla”), "
+          "or change which symbols it shows. Prices come from TradingView and are delayed for US stocks. Only ever the symbols they name. "
+          "To hide or remove it use widget_change or widget_remove.",
+          {"symbols": {"type": "array", "items": _S, "description": "Ticker symbols, e.g. SPY, NVDA, NASDAQ:TSLA, BTCUSD. Turn company names into their symbols."},
+           "position": {**_S, "description": "Optional position; the bottom of the screen by default."}}, ["symbols"]),
     _tool("stream_recap", "Tell the streamer how their last finished stream went (length, results, clips, followers), or, only if they ask for it, "
           "have title ideas and a short social post drafted from those facts.",
           {"draft_titles_and_post": {**_B, "description": "True only if they asked for titles or a post to be written."}}),
@@ -324,6 +329,8 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         if g("switch_off"):
             return {"type": "routine.switch", "id": g("switch_off"), "on": False}
         return {"type": "routine.create", "when": g("when"), "steps": g("steps"), "scene": g("scene")}
+    if name == "market_ticker":
+        return {"type": "ticker.show", "symbols": g("symbols"), "slot": g("position")}
     if name == "stream_recap":
         return {"type": "recap.draft" if g("draft_titles_and_post") else "recap.show"}
     if name == "reminder":

@@ -12,7 +12,7 @@ import uvicorn
 
 from .config import Config
 from .core import Core
-from . import logs
+from . import logs, ticker
 from .library import Library
 from .obs import ObsClient
 from .server import create_app
@@ -74,6 +74,7 @@ def main() -> None:
     if os.environ.get("PRODUCER_OPEN_PANEL", "1") != "0":
         threading.Timer(1.0, lambda: webbrowser.open(f"{base}/panel")).start()
 
+    ticker.serve(port + 1)     # the market ticker's own page, at a separate local address (see ticker.py)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
 
 

@@ -334,7 +334,22 @@ Valve notes this option can cost a little frame rate. **Remove Producer's file f
 
 The record and the timers are things Producer can do by itself, so they follow the usual levels under **What Producer does by itself**: at first it asks (a suggestion appears when a match starts or Roshan dies), and after a few yeses it offers to just do it. None of the automatic counting goes in your **Undo** list, so "undo" still undoes the last thing you asked for.
 
-Game data is data, never a command: it can fill in these widgets and timers and nothing else.
+Game data is data, never a command: it can fill in these widgets and timers, and (because you asked for it) save a clip of a big moment. Nothing else.
+
+**Clips of big moments.** After a triple kill or better, or when the Aegis is stolen, Producer saves a clip by itself (it needs the replay buffer on, as for "clip that"). A triple kill that turns into a rampage is one clip, named for how it ended. It saves the file and nothing else, and says so in Activity. This is the one thing the game's data may do besides change what's displayed, because you asked for it; switch it off under **What Producer does by itself** ("Dota: clip big moments").
+
+## Market ticker
+
+Say **"put up a ticker with SPY, NVDA and Tesla"**. A scrolling ticker appears along the bottom of the stream. Say it again with different names to change it; "hide the ticker" or "remove the ticker" takes it away. It shows only the symbols you name.
+
+It is TradingView's free widget, and it is the one thing on the overlay that loads from the internet. What that means:
+
+- **US stock prices in it are delayed**, because the exchanges require that of TradingView's free widgets. Forex and crypto are live. It is a "what's the market doing" strip, not something to trade from.
+- **TradingView's name stays on it.** Their terms require the attribution to remain visible, so don't crop or cover it. Their terms allow showing TradingView charts and products in video broadcasts with that attribution showing; they don't mention this widget by name, so that is my reading of it, not a written guarantee.
+- **It is kept in a box.** TradingView's code runs in a page of its own at a separate local address, never in the overlay itself. It cannot read or change the overlay, and Producer refuses any request coming from it. It is given your symbols and nothing else: no account, no keys, no positions. TradingView sees your IP address and those symbols, as any site showing its widget would.
+- If the ticker is an empty box, TradingView couldn't be reached from your PC; everything else carries on.
+
+Your trades tracker is separate and unchanged: still only what you say, in percentages.
 
 ## Clips and instant replay
 

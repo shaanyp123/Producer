@@ -94,6 +94,14 @@ class Core:
                 for listener in self.after_undo:
                     listener()
                 return did
+            if kind == "ticker.show":
+                # One market ticker: made the first time, its symbols changed after that.
+                existing = next((w for w in self.store.widgets.values() if w["kind"] == "ticker"), None)
+                if existing is None:
+                    return self.store.apply({"type": "widget.create", "kind": "ticker", "title": "Market ticker",
+                                             "symbols": action.get("symbols"), "slot": action.get("slot")})
+                return self.store.apply({"type": "widget.update", "id": existing["id"], "symbols": action.get("symbols"),
+                                         "slot": action.get("slot"), "visible": True})
             if kind.startswith("routine."):
                 # Making, removing or switching a routine. Only ever from your own request or the control panel.
                 if self.routines is None:

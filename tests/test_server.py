@@ -84,7 +84,9 @@ def test_pages_open_normally_and_carry_the_frame_lock(tmp_path):
         assert r.status_code == 200
         policy = r.headers["content-security-policy"]
         # No frame may load an address (so a widget can't send itself anywhere), and no page may sit inside another.
-        assert "frame-src 'none'" in policy and "frame-ancestors 'none'" in policy
+        # No page may frame an address, with one exception: the overlay may frame the market ticker's own local page.
+        allowed = f"frame-src http://127.0.0.1:{PORT + 1};" if "overlay" in str(path) else "frame-src 'none'"
+        assert allowed in policy and "frame-ancestors 'none'" in policy and policy.count("http") == (1 if "overlay" in str(path) else 0)
     assert c.get("/panel", headers={"Origin": "https://evil.example"}).status_code == 403
 
 
