@@ -33,6 +33,7 @@ class Core:
         self.store = store
         self.obs = obs
         self.chat: Any = None       # set by the server: live chat, read as data
+        self.helpers: Any = None    # set by the server: private warnings, reminders, the pre-stream check
         self.twitch: Any = None     # set by the server: markers, clips and the title, once you've signed in
         self.clips = Clips(obs)     # "clip that" and instant replay; the server tells it where to keep trimmed replays
         self.pending: dict[str, Any] | None = None
@@ -86,6 +87,14 @@ class Core:
                 return await self._undo()
             if kind.startswith("obs."):
                 return await self._obs(action, remember=True)
+            if kind in ("reminder.add", "reminder.cancel", "check.stream"):
+                if self.helpers is None:
+                    raise ActionError("That isn't available right now.")
+                if kind == "reminder.add":
+                    return self.helpers.remind(action.get("minutes"), action.get("text"))
+                if kind == "reminder.cancel":
+                    return self.helpers.forget_reminder(action.get("text"))
+                return self.helpers.pre_stream_check()
             if kind.startswith("twitch."):
                 # Things on your Twitch channel itself. Only ever because you asked.
                 if self.twitch is None:

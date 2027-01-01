@@ -204,6 +204,10 @@ TOOLS = [
           {"from_name": {**_S, "description": "The viewer's name as the streamer said it. Leave out for the very latest message."},
            "containing": {**_S, "description": "A word or two from the message, only if the streamer quoted it."},
            "hide": {**_B, "description": "True to take the message off the stream."}}),
+    _tool("reminder", "Remind the streamer of something later, privately in the control panel (“in ten minutes remind me to check the bracket”), or cancel one.",
+          {"in_minutes": {**_N, "description": "How long from now, in minutes."}, "about": {**_S, "description": "What to remind them of, in their words."},
+           "cancel": {**_B, "description": "True to cancel a reminder; 'about' then says which."}}),
+    _tool("pre_stream_check", "Run the pre-stream check (right scene, microphone live, recording, overlay showing, nothing private) for “am I ready to go live?”, “run the checklist”.", {}),
     _tool("twitch_marker", "Add a stream marker to the Twitch broadcast at this moment, for “mark that”, “put a marker here”. (“Clip that” already adds one.)",
           {"note": {**_S, "description": "A few words on what the moment was, if they said."}}),
     _tool("twitch_clip", "Make a clip on Twitch itself of the last 30 seconds, for “make a Twitch clip”. Different from clip_that, which saves a file on this PC.", {}),
@@ -296,6 +300,10 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"type": "obs.record", "active": g("recording")}
     if name == "chat_message":
         return {"type": "chat.unfeature"} if g("hide") else {"type": "chat.feature", "who": g("from_name"), "words": g("containing")}
+    if name == "reminder":
+        return {"type": "reminder.cancel", "text": g("about")} if g("cancel") else {"type": "reminder.add", "minutes": g("in_minutes"), "text": g("about")}
+    if name == "pre_stream_check":
+        return {"type": "check.stream"}
     if name == "twitch_marker":
         return {"type": "twitch.marker", "note": g("note")}
     if name == "twitch_clip":

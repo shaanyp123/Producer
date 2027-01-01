@@ -357,6 +357,11 @@ While you are streaming or recording, Producer watches a few things for you and 
 
 Each warning has two buttons: **Hide for 10 minutes**, and **Never on this scene** (for example, being muted on BRB on purpose). Switch a whole kind off under **Voice settings and cost → Private warnings**.
 
+## Reminders and the pre-stream check
+
+- **"In ten minutes remind me to check the bracket."** When it's due, the reminder appears in the Heads up box at the top of the control panel, as text only. **Done** clears it; **Remind me again in 10 minutes** puts it off. Reminders survive a restart. "Cancel the bracket reminder" removes one.
+- **"Am I ready to go live?"** (or the **Run the pre-stream check** button) checks that OBS is connected, your microphone is unmuted and actually picking up sound, recording is on, the overlay is in the scene and loaded, whether the scene shows a window or screen that could have something private on it, and that Producer can take requests. Each line is a tick, a cross, or a question mark for "I couldn't tell". It never shows a guess as a tick.
+
 ## If something isn't working
 
 At the bottom of the control panel, click **Make a report**, then **Copy it**, and paste it to whoever is helping you. It lists versions, what is connected, problems Producer has noticed, the last lines of the Activity list and the last lines of its log.

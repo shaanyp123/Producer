@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import time
 from collections import deque
 from typing import Any, Callable
@@ -23,6 +24,7 @@ from .config import Config
 from .core import Core
 from .events import Events
 from .picture import read_png
+from .state import ActionError
 
 log = logging.getLogger("producer.helpers")
 
@@ -43,6 +45,9 @@ BLACK_MEAN, BLACK_MAX = 12, 45   # out of 255: the whole small copy is this dark
 BLACK_CHECKS = 2                 # this many checks in a row (4 seconds)
 
 SNOOZE_SECONDS = 10 * 60
+
+MAX_REMINDERS = 20
+MAX_REMINDER_MINUTES = 12 * 60
 
 KINDS = {
     "muted": "You're talking while muted",
@@ -76,6 +81,9 @@ class Helpers:
         self._fine_since: dict[str, float] = {}
         self._black = 0
         self._was: dict[str, Any] = {}
+        self.checklist: list[dict[str, str]] = []         # the last pre-stream check, for the control panel
+        self.extra_checks: list[Callable[[], tuple[str, str, str]]] = []   # added by the server: (what, state, note)
+        self._heard_mic = 0.0
         core.obs.on_levels = self.levels
 
     # ---- switches ------------------------------------------------------------
@@ -111,7 +119,9 @@ class Helpers:
     # ---- raising and clearing -------------------------------------------------
 
     def _raise(self, alert_id: str, kind: str, text: str, fix: str = "") -> bool:
-        if not self.on(kind) or self.quiet_here(kind) or self._snoozed.get(alert_id, 0) > self.now():
+        if kind != "reminder" and (not self.on(kind) or self.quiet_here(kind)):
+            return False
+        if self._snoozed.get(alert_id, 0) > self.now():
             return False
         known = self.alerts.get(alert_id)
         if known:
@@ -140,6 +150,8 @@ class Helpers:
         """Called many times a second with how loud each OBS input is, before the fader and the mute."""
         obs = self.core.obs
         now = self.now()
+        if any(levels.get(name, 0.0) >= SPEECH_LEVEL for name in obs.microphones):
+            self._heard_mic = now           # the microphone is picking something up (used by the pre-stream check)
         muted = [a["name"] for a in obs.audio if a["muted"] and a["name"] in obs.microphones]
         if not muted or not self.live():
             self._loud.clear()
@@ -177,6 +189,7 @@ class Helpers:
     async def check(self) -> None:
         obs = self.core.obs
         changed = self._notice_changes()
+        changed |= self._due_reminders()
         if not self.live():
             self._health.clear()
             self._black = 0
@@ -272,11 +285,109 @@ class Helpers:
                                "Check the game or window capture in OBS. If this scene is meant to be black, choose “Never on this scene”.")
         return self._clear("black") if not black else False
 
+    # ---- reminders ----------------------------------------------------------------
+    #
+    # "In ten minutes remind me to check the bracket." Kept in your settings, so a restart
+    # doesn't lose them. When one is due it appears in the Heads up box: text only, no sound.
+
+    def remind(self, minutes: Any, text: Any) -> str:
+        try:
+            minutes = float(minutes)
+        except (TypeError, ValueError):
+            raise ActionError("Say how long from now, in minutes.") from None
+        text = " ".join(str(text or "").split())[:120]
+        if not text:
+            raise ActionError("Say what to remind you about.")
+        if not 0 < minutes <= MAX_REMINDER_MINUTES:
+            raise ActionError("A reminder can be up to twelve hours from now.")
+        reminders = list(self.config["reminders"] or [])
+        if len(reminders) >= MAX_REMINDERS:
+            raise ActionError("That's a lot of reminders already. Clear one first.")
+        reminders.append({"id": "r" + secrets.token_hex(4), "due": self.now() + minutes * 60, "text": text})
+        self.config.set("reminders", reminders)
+        amount = f"{minutes:g} minute{'s' if minutes != 1 else ''}" if minutes < 90 else f"{minutes / 60:g} hours"
+        return f"I'll remind you in {amount}: {text}"
+
+    def forget_reminder(self, text: Any = "") -> str:
+        wanted = " ".join(str(text or "").split()).casefold()
+        reminders = list(self.config["reminders"] or [])
+        matches = [r for r in reminders if not wanted or wanted in r["text"].casefold()]
+        if not matches:
+            raise ActionError("There's no reminder like that.")
+        gone = matches[-1] if not wanted else matches[0]
+        self.config.set("reminders", [r for r in reminders if r["id"] != gone["id"]])
+        self.alerts.pop(f"reminder-{gone['id']}", None)
+        return f"Cancelled the reminder: {gone['text']}"
+
+    def done_reminder(self, alert_id: str) -> None:
+        """You've seen it. Only the control panel calls this."""
+        self.alerts.pop(alert_id, None)
+        self._snoozed.pop(alert_id, None)
+        self.config.set("reminders", [r for r in self.config["reminders"] or [] if f"reminder-{r['id']}" != alert_id])
+
+    def _due_reminders(self) -> bool:
+        changed = False
+        for reminder in self.config["reminders"] or []:
+            if reminder["due"] <= self.now():
+                changed |= self._raise(f"reminder-{reminder['id']}", "reminder", f"Reminder: {reminder['text']}")
+        return changed
+
+    # ---- the pre-stream check ------------------------------------------------------
+    #
+    # Each line is yes, no, or "can't tell". A "can't tell" is never shown as a yes.
+
+    def pre_stream_check(self) -> str:
+        obs = self.core.obs
+        rows: list[tuple[str, str, str]] = []
+        if not obs.connected:
+            rows.append(("OBS is connected", "no", "Open OBS, or check the password in the OBS section."))
+        else:
+            rows.append(("OBS is connected", "yes", f"On scene “{obs.current_scene}”."))
+            mics = [a for a in obs.audio if a["name"] in obs.microphones]
+            if not mics:
+                rows.append(("Your microphone is live", "unknown", "OBS has no microphone set (Settings → Audio → Mic/Auxiliary Audio)."))
+            elif all(a["muted"] for a in mics):
+                rows.append(("Your microphone is live", "no", f"{mics[0]['name']} is muted in OBS."))
+            elif self.now() - self._heard_mic < 15:
+                rows.append(("Your microphone is live", "yes", "Unmuted, and OBS is picking up sound from it."))
+            else:
+                rows.append(("Your microphone is live", "unknown", "Unmuted, but OBS hasn't heard anything from it in the last few seconds. Say something and check again."))
+            rows.append(("Recording", "yes" if obs.recording else "no", "" if obs.recording else "Not recording. Say “start recording” if you want a copy."))
+            overlay = [s for s in obs.sources if any(word in s["name"].lower() for word in ("producer", "overlay"))]
+            if not overlay:
+                rows.append(("The overlay is in this scene", "unknown", "I couldn't find a source with “Producer” or “overlay” in its name in this scene."))
+            else:
+                rows.append(("The overlay is in this scene", "yes" if overlay[0]["visible"] else "no",
+                             "" if overlay[0]["visible"] else f"“{overlay[0]['name']}” is hidden in this scene."))
+            if obs.screen_sources:
+                rows.append(("Nothing private can show", "unknown", f"This scene shows a window or screen ({', '.join(obs.screen_sources[:3])}). Check what is on it."))
+            elif obs.screen_sources is not None:
+                rows.append(("Nothing private can show", "yes", "This scene shows no window or whole screen."))
+        for check in self.extra_checks:
+            try:
+                rows.append(check())
+            except Exception:
+                log.warning("A pre-stream check failed", exc_info=True)
+        self.checklist = [{"what": what, "state": state, "note": note} for what, state, note in rows]
+        self.checked_at = self.now()
+        bad = [r["what"] for r in self.checklist if r["state"] == "no"]
+        unsure = [r["what"] for r in self.checklist if r["state"] == "unknown"]
+        if not bad and not unsure:
+            return f"Pre-stream check: all {len(rows)} things look right"
+        parts = ([f"{len(bad)} to fix ({'; '.join(bad)})"] if bad else []) + ([f"{len(unsure)} I couldn't tell ({'; '.join(unsure)})"] if unsure else [])
+        return "Pre-stream check: " + ", ".join(parts) + ". The list is at the top of the control panel."
+
+    def clear_checklist(self) -> None:
+        self.checklist = []
+
     # ---- what the control panel shows ------------------------------------------
 
     def view(self) -> dict[str, Any]:
         return {
             "alerts": sorted(self.alerts.values(), key=lambda a: a["since"]),
+            "checklist": self.checklist,
+            "reminders": [{"text": r["text"], "minutes": max(0, round((r["due"] - self.now()) / 60))}
+                          for r in sorted(self.config["reminders"] or [], key=lambda r: r["due"]) if r["due"] > self.now()],
             "kinds": [{"id": kind, "name": name, "on": self.on(kind)} for kind, name in KINDS.items()],
             "quiet": {kind: list(scenes) for kind, scenes in (self.config["warnings_quiet"] or {}).items() if scenes},
         }

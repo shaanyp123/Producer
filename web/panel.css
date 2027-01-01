@@ -240,3 +240,11 @@ body { padding-top: 22px; }
 .chat-line.event .said { color: #ffd75e; font-weight: 800; }
 .twitch-code { font-size: 20px; font-weight: 900; }
 .twitch-code b { font-size: 30px; letter-spacing: .12em; color: var(--green); }
+
+.checklist { border-color: var(--green-edge, #1f6b36); }
+.check-row { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+.check-row .mark { font-weight: 900; width: 1.4em; text-align: center; }
+.check-row.yes .mark { color: var(--green); }
+.check-row.no .mark { color: var(--red); }
+.check-row.unknown .mark { color: #ffd75e; }
+.check-row .what { font-weight: 800; }

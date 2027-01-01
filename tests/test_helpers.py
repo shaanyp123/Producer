@@ -219,3 +219,66 @@ def test_warnings_reach_the_control_panel_and_only_it_can_change_them(tmp_path):
     assert [k["on"] for k in helpers["kinds"]] == [False, True, True] and helpers["alerts"] == []
     with c.websocket_connect("/ws/overlay", headers={"Host": "127.0.0.1:4747", "Origin": "http://127.0.0.1:4747"}) as overlay:
         assert "helpers" not in overlay.receive_json()    # warnings are private: never on the overlay
+
+
+# ---- reminders and the pre-stream check ------------------------------------------
+
+def test_a_reminder_comes_up_when_due_survives_a_restart_and_can_be_put_off_or_cancelled():
+    import pytest
+
+    from producer.brain import tool_to_action
+    from producer.state import ActionError
+
+    async def go():
+        h, obs, core, clock, _ = rig(live=False)          # reminders work whether or not you're live
+        core.helpers = h
+        did = await core.run(tool_to_action("reminder", {"in_minutes": 10, "about": "check the bracket"}))
+        assert did == "I'll remind you in 10 minutes: check the bracket"
+        await core.run(tool_to_action("reminder", {"in_minutes": 90, "about": "drink water"}))
+        assert [r["minutes"] for r in h.view()["reminders"]] == [10, 90]
+        clock[0] += 9 * 60; await h.check()
+        assert shown(h) == []
+        again = Helpers(core, h.config, now=lambda: clock[0])      # Producer restarts: the reminder is still there
+        clock[0] += 61; await again.check()
+        alert = again.view()["alerts"][0]
+        assert alert["text"] == "Reminder: check the bracket" and alert["kind"] == "reminder"
+        again.snooze(alert["id"]); await again.check()
+        assert shown(again) == []
+        clock[0] += 601; await again.check()                       # "remind me again in ten minutes"
+        assert shown(again) == [alert["id"]]
+        again.done_reminder(alert["id"]); await again.check()
+        assert shown(again) == [] and [r["text"] for r in again.view()["reminders"]] == ["drink water"]
+        core.helpers = again
+        assert await core.run(tool_to_action("reminder", {"cancel": True, "about": "water"})) == "Cancelled the reminder: drink water"
+        for bad in ({"in_minutes": 0, "about": "x"}, {"in_minutes": 5000, "about": "x"}, {"in_minutes": 5, "about": ""}, {"in_minutes": "soon", "about": "x"}):
+            with pytest.raises(ActionError):
+                await core.run(tool_to_action("reminder", bad))
+    run(go())
+
+
+def test_the_pre_stream_check_says_yes_no_or_cant_tell_and_never_guesses():
+    h, obs, core, clock, _ = rig(live=False)
+    obs.connected = False
+    assert "1 to fix (OBS is connected)" in h.pre_stream_check()
+    obs.connected, obs.recording = True, False
+    obs.sources = [{"id": 1, "name": "Webcam", "visible": True}]
+    obs.screen_sources = ["Chrome"]
+    h.extra_checks.append(lambda: ("The overlay page is open in OBS", "no", "OBS hasn't loaded the overlay."))
+    said = h.pre_stream_check()
+    states = {row["what"]: row["state"] for row in h.view()["checklist"]}
+    assert states == {"OBS is connected": "yes", "Your microphone is live": "no", "Recording": "no",
+                      "The overlay is in this scene": "unknown", "Nothing private can show": "unknown",
+                      "The overlay page is open in OBS": "no"}
+    assert "3 to fix" in said and "2 I couldn't tell" in said
+
+    obs.audio[1]["muted"], obs.recording, obs.screen_sources = False, True, []
+    obs.sources.append({"id": 2, "name": "Producer Overlay", "visible": True})
+    h.extra_checks[:] = [lambda: ("The overlay page is open in OBS", "yes", "")]
+    h.pre_stream_check()
+    assert {r["what"]: r["state"] for r in h.checklist}["Your microphone is live"] == "unknown"   # unmuted, but nothing heard yet
+    talk(h, clock, 0.2, 0.05)                              # you say something
+    assert h.pre_stream_check() == "Pre-stream check: all 6 things look right"
+    h.extra_checks.append(lambda: 1 / 0)                   # a check that goes wrong doesn't stop the others
+    assert "all 6 things" in h.pre_stream_check()
+    h.clear_checklist()
+    assert h.view()["checklist"] == []

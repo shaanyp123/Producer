@@ -25,6 +25,13 @@
   <div id="alerts"></div>
 </section>
 
+<section id="checklist-section" class="heads-up checklist" hidden>
+  <h2>Pre-stream check <span class="hint">(only you see this)</span></h2>
+  <div id="checklist"></div>
+  <button id="checklist-again" class="btn" type="button">Check again</button>
+  <button id="checklist-close" class="btn" type="button">Close</button>
+</section>
+
 <p id="panel-on-stream" class="privacy-warning" role="alert" hidden>⚠ This control panel is showing on your stream. Switch scene or hide the window. No pictures are being sent to Claude while it is.</p>
 
 <section id="confirm" class="confirm" role="alertdialog" aria-labelledby="confirm-label" hidden>
@@ -304,6 +311,13 @@
     <input id="dota-folder" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. D:\SteamLibrary\steamapps\common\dota 2 beta">
   </div>
   <button id="dota-remove" class="btn" type="button" hidden>Remove Producer's file from Dota</button>
+</section>
+
+<section id="helpers-section">
+  <h2>Before you go live</h2>
+  <button id="checklist-run" class="btn" type="button">Run the pre-stream check</button>
+  <span class="hint">Or say “am I ready to go live?”. It checks OBS, your microphone, recording, the overlay and what the scene shows.</span>
+  <p id="reminders" class="hint"></p>
 </section>
 
 <section id="help-section">

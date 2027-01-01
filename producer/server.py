@@ -193,6 +193,13 @@ def create_app(
 
     events = Events()
     helpers = Helpers(core, config, events)
+    core.helpers = helpers
+    helpers.extra_checks += [
+        lambda: ("The overlay page is open in OBS", "yes" if hub.overlays else "no",
+                 "" if hub.overlays else "OBS hasn't loaded the overlay. Check the Browser source's address ends in /overlay."),
+        lambda: ("Producer can take requests", "yes" if brain.client is not None else "no",
+                 "" if brain.client is not None else "Add your Anthropic API key in the control panel."),
+    ]
     core.panel_extras["helpers"] = helpers.view
     chat = Chat(core, config, events)
     core.chat = chat
@@ -484,6 +491,12 @@ def create_app(
                 helpers.set_on(value, bool(body.get("on")))
             elif name == "warning_snooze" and isinstance(value, str):
                 helpers.snooze(value)
+            elif name == "reminder_done" and isinstance(value, str):
+                helpers.done_reminder(value)
+            elif name == "pre_stream_check":
+                store.add_log(helpers.pre_stream_check(), source="panel")
+            elif name == "checklist_clear":
+                helpers.clear_checklist()
             elif name == "warning_never_here" and isinstance(value, str):
                 helpers.never_on_this_scene(value)
             elif name == "scene_pictures" and value in RULES and body.get("scene") in core.obs.scenes:

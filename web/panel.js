@@ -551,19 +551,30 @@
       const fix = document.createElement("span");
       fix.className = "hint";
       fix.textContent = alert.fix;
+      const reminder = alert.kind === "reminder";
       const later = document.createElement("button");
       later.className = "btn";
       later.type = "button";
-      later.textContent = "Hide for 10 minutes";
+      later.textContent = reminder ? "Remind me again in 10 minutes" : "Hide for 10 minutes";
       later.addEventListener("click", () => post("/api/option", { name: "warning_snooze", value: alert.id }));
       const never = document.createElement("button");
       never.className = "btn";
       never.type = "button";
-      never.textContent = "Never on this scene";
-      never.addEventListener("click", () => post("/api/option", { name: "warning_never_here", value: alert.id }));
-      row.append(text, fix, later, " ", never);
+      never.textContent = reminder ? "Done" : "Never on this scene";
+      never.addEventListener("click", () => post("/api/option", { name: reminder ? "reminder_done" : "warning_never_here", value: alert.id }));
+      row.append(text, fix, never, " ", later);
       return row;
     }));
+    const marks = { yes: "✓", no: "✗", unknown: "?" };
+    $("checklist-section").hidden = helpers.checklist.length === 0;
+    $("checklist").replaceChildren(...helpers.checklist.map((item) => {
+      const row = el("div", "check-row " + item.state);
+      row.append(el("span", "mark", marks[item.state]), el("span", "what", item.what), el("span", "hint", item.note));
+      return row;
+    }));
+    $("reminders").textContent = helpers.reminders.length
+      ? "Reminders waiting: " + helpers.reminders.map((r) => r.text + " (in " + r.minutes + " min)").join("; ")
+      : "";
     const kinds = $("warning-kinds");
     if (kinds.children.length !== helpers.kinds.length) {
       kinds.replaceChildren(...helpers.kinds.map((kind) => {
@@ -1130,6 +1141,8 @@
   $("vision-mode").addEventListener("change", () => post("/api/option", { name: "vision", value: $("vision-mode").value }));
   $("discord-transcribe").addEventListener("change", () =>
     post("/api/discord", { op: "transcribe", on: $("discord-transcribe").checked }));
+  for (const id of ["checklist-run", "checklist-again"]) $(id).addEventListener("click", () => post("/api/option", { name: "pre_stream_check" }));
+  $("checklist-close").addEventListener("click", () => post("/api/option", { name: "checklist_clear" }));
   $("twitch-channel").addEventListener("change", () => post("/api/option", { name: "twitch_channel", value: $("twitch-channel").value }));
   $("chat-alerts").addEventListener("change", () => post("/api/option", { name: "chat_alerts", on: $("chat-alerts").checked }));
   $("restream-form").addEventListener("submit", async (event) => {
