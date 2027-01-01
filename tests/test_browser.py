@@ -22,6 +22,8 @@ def test_widgets_show_a_hostile_one_reaches_nothing_and_other_websites_are_refus
     # Our own pages work as before.
     assert out["overlayFrames"] == 2 and out["honestText"] == "HONEST 7"
     assert out["panelPost"] == 200 and out["panelHasState"] and out["overlayGotUpdate"]
+    # Dragging a widget on the panel's map puts it there on the stream, to within a couple of pixels.
+    assert all(abs(moved - expected) <= 3 for moved, expected in zip(out["dragMovedBy"], out["dragExpected"])), (out["dragMovedBy"], out["dragExpected"])
     # A hostile widget tried to fetch, load a picture, move the page, open the panel's connection,
     # send a command, and finally send itself to another address. Nothing got out or in.
     assert out["requestsThatReachedOutside"] == []

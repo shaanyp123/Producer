@@ -357,6 +357,10 @@ While you are streaming or recording, Producer watches a few things for you and 
 
 Each warning has two buttons: **Hide for 10 minutes**, and **Never on this scene** (for example, being muted on BRB on purpose). Switch a whole kind off under **Voice settings and cost → Private warnings**.
 
+## Dragging widgets into place
+
+In the control panel's Widgets section there is a small map of the stream picture with a box for each widget that is showing. **Drag a box** to move that widget; it lands on stream exactly where you drop it. Click a box and use the **arrow keys** to nudge it (hold Shift for bigger steps). The map shows positions only, not your stream. It needs the overlay to be open in OBS, since that is what measures where things are. Asking in words ("move the deaths counter to the top right") still works.
+
 ## Simple requests are instant and free
 
 Plain requests are understood on your PC without Claude: **"switch to gaming"**, **"add a death"**, **"minus one loss"**, **"clip that"**, **"instant replay"**, **"mute my mic"**, **"start recording"**, **"hide the deaths counter"**, **"in ten minutes remind me to…"**, **"undo"**. They happen at once, cost nothing, and still work if the internet or Claude is down.

@@ -28,6 +28,20 @@ const leakServer = http.createServer((q, r) => { hits.push(q.url.split("?")[0]);
     await overlay.waitForTimeout(800);
     out.overlayGotUpdate = await overlay.evaluate(() => document.body.innerText.includes("FromPanel") || document.documentElement.innerHTML.includes("FromPanel"));
     out.pwnedCreated = await panel.evaluate(() => document.body.innerText.includes("PWNED"));
+    // dragging a widget on the panel's layout map moves it on the overlay
+    await panel.evaluate(() => fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "widget.create", kind: "note", title: "Refresh", text: "x" }) }));
+    await panel.waitForTimeout(1200);
+    const where = () => overlay.evaluate(() => { const w = [...document.querySelectorAll("[data-id], .widget")].find(e => e.textContent.includes("FromPanel")); const q = w.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top)]; });
+    const box = panel.locator(".stage-box", { hasText: "FromPanel" });
+    await box.scrollIntoViewIfNeeded();
+    const r = await box.boundingBox();
+    const scale = 1920 / await panel.evaluate(() => document.querySelector("#stage").clientWidth);
+    const start = await where();
+    await panel.mouse.move(r.x + 5, r.y + 5); await panel.mouse.down(); await panel.mouse.move(r.x + 105, r.y + 65, { steps: 5 }); await panel.mouse.up();
+    await panel.waitForTimeout(1000);
+    const dropped = await where();
+    out.dragMovedBy = [dropped[0] - start[0], dropped[1] - start[1]];
+    out.dragExpected = [Math.round(100 * scale), Math.round(60 * scale)];
     // another website trying the same things
     const evil = await b.newPage(); await evil.goto(leak + "/evilpage");
     out.evil = await evil.evaluate(async () => {

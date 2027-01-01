@@ -177,6 +177,8 @@ class Store:
             "log": list(self.log),
             "undo": self._undo[-1]["label"] if self._undo else None,
             "slots": list(SLOTS),
+            # Where each visible widget is on the 1920x1080 picture, as the overlay last measured it.
+            "rects": {widget_id: rect[:4] for widget_id, rect in self.rects.items() if widget_id in self.widgets},
         }
 
     # ---- where widgets are on screen ------------------------------------------

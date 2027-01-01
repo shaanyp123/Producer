@@ -376,6 +376,72 @@
     }
   }
 
+  // ---- the layout map: drag widgets into place -------------------------------------
+  let dragging = false;
+  function renderStage(widgets, rects) {
+    if (dragging) return;                       // don't redraw under the pointer
+    const stage = $("stage");
+    const shown = widgets.filter((widget) => rects[widget.id] && widget.visible !== false);
+    $("stage-note").textContent = shown.length
+      ? ""
+      : widgets.length
+        ? "Positions appear once the overlay is open in OBS and a widget is showing."
+        : "";
+    $("stage-wrap").hidden = widgets.length === 0;
+    stage.replaceChildren(...shown.map((widget) => {
+      const [left, top, width, height] = rects[widget.id];
+      const box = el("div", "stage-box", widget.title);
+      box.tabIndex = 0;
+      box.setAttribute("role", "button");
+      box.setAttribute("aria-label", widget.title + ", " + left + " from the left, " + top + " from the top. Arrow keys move it.");
+      const place = (x, y) => {
+        box.style.left = (x / 1920) * 100 + "%";
+        box.style.top = (y / 1080) * 100 + "%";
+      };
+      place(left, top);
+      box.style.width = (width / 1920) * 100 + "%";
+      box.style.height = (height / 1080) * 100 + "%";
+      box.addEventListener("pointerdown", (down) => {
+        if (down.button !== 0) return;
+        down.preventDefault();
+        box.setPointerCapture(down.pointerId);
+        box.classList.add("dragging");
+        dragging = true;
+        const scale = 1920 / stage.clientWidth;
+        let x = left;
+        let y = top;
+        const move = (event) => {
+          x = Math.round(Math.max(0, Math.min(1920 - width, left + (event.clientX - down.clientX) * scale)));
+          y = Math.round(Math.max(0, Math.min(1080 - height, top + (event.clientY - down.clientY) * scale)));
+          place(x, y);
+        };
+        const done = (event) => {
+          box.removeEventListener("pointermove", move);
+          box.removeEventListener("pointerup", done);
+          box.removeEventListener("pointercancel", done);
+          box.classList.remove("dragging");
+          dragging = false;
+          if (event.type === "pointerup" && (x !== left || y !== top)) {
+            post("/api/action", { type: "widget.update", id: widget.id, place_left: x, place_top: y });
+          } else {
+            place(left, top);
+          }
+        };
+        box.addEventListener("pointermove", move);
+        box.addEventListener("pointerup", done);
+        box.addEventListener("pointercancel", done);
+      });
+      box.addEventListener("keydown", (event) => {
+        const step = event.shiftKey ? 50 : 10;
+        const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+        if (!by) return;
+        event.preventDefault();
+        post("/api/action", { type: "widget.update", id: widget.id, shift_x: by[0], shift_y: by[1] });
+      });
+      return box;
+    }));
+  }
+
   function renderWidgets(widgets) {
     const seen = new Set();
     for (const widget of widgets) {
@@ -1100,6 +1166,7 @@
     slots = state.slots;
     fillSlots($("new-slot"));
     renderWidgets(state.widgets);
+    renderStage(state.widgets, state.rects || {});
     renderSaved(state.saved || []);
     renderSettings(state.options || {}, state.update);
     if (state.vision) renderVision(state.vision);
