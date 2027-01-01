@@ -223,6 +223,7 @@ def create_app(
     core.paused = bool(config["paused"])
     costs.paused = lambda: core.paused
     autonomy.paused = lambda: core.paused
+    autonomy.hold = lambda: dota.in_the_action
 
     def paused_changed(on: bool) -> None:
         config.set("paused", bool(on))
@@ -290,6 +291,16 @@ def create_app(
         except Exception:
             logging.getLogger("producer.update").warning("Couldn't note the installed parts", exc_info=True)
 
+    async def show_held_suggestions() -> None:
+        # A suggestion held back during a fight appears as soon as there is a quiet moment.
+        held = 0
+        while True:
+            await asyncio.sleep(2)
+            now = autonomy.view()["held"]
+            if now != held:
+                held = now
+                await hub.broadcast()
+
     async def learn_from_last_time() -> None:
         # Producer is usually stopped by closing its window, so anything not yet looked at is read at the next start.
         await asyncio.sleep(20)
@@ -305,7 +316,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        tasks = [asyncio.create_task(core.obs.run()), asyncio.create_task(helpers.run())]
+        tasks = [asyncio.create_task(core.obs.run()), asyncio.create_task(helpers.run()), asyncio.create_task(show_held_suggestions())]
         if use_voice:
             tasks.append(asyncio.create_task(voice.start()))
             tasks.append(asyncio.create_task(read_twitch(chat, lambda: str(config["twitch_channel"] or ""))))

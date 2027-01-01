@@ -149,6 +149,7 @@ class Dota:
         self._buyback = ""
         self._timers: dict[str, float] = {}             # widget id -> when to take it down
         self._spree, self._last_kill, self._clip_timer = 0, 0.0, None
+        self.alive = True
         if autonomy is not None:
             autonomy.register("dota.record", "Dota: keep my record", "Offer a win/loss record that fills itself in from Dota when a match starts.")
             autonomy.register("dota.clips", "Dota: clip big moments", "Save a clip after a triple kill or better, or when the Aegis is stolen. "
@@ -204,6 +205,8 @@ class Dota:
     def accept(self, data: dict[str, Any]) -> bool:
         """One report from Dota. Returns True if anything on screen changed."""
         self.last_data = self.now()
+        if isinstance(data.get("hero"), dict) and isinstance(data["hero"].get("alive"), bool):
+            self.alive = data["hero"]["alive"]
         self.packets += 1
         game, player, hero = (data.get(k) if isinstance(data.get(k), dict) else {} for k in ("map", "player", "hero"))
         changed = self._phase(game)
@@ -343,6 +346,11 @@ class Dota:
                     self._clip("Aegis stolen", "the Aegis was stolen")
                 changed |= self._timer("Aegis", AEGIS_SECONDS - ago, AEGIS_SECONDS - ago, "the Aegis was picked up")
         return changed
+
+    @property
+    def in_the_action(self) -> bool:
+        """True while you are alive in a running match: not the moment for a suggestion to appear."""
+        return self.phase == "playing" and self.alive and not self.paused and self.now() - self.last_data < STALE_SECONDS
 
     # ---- clips of big moments ------------------------------------------------------
     #

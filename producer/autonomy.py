@@ -29,6 +29,7 @@ LEVEL_NAMES = {"off": "Off", "suggest": "Suggest", "tell": "Do it and tell me", 
 ACCEPTS_BEFORE_OFFER = 3
 ACCEPTS_AFTER_NO = 10         # yeses needed before the offer is made again, once you've said "keep asking"
 SUGGESTION_SECONDS = 10 * 60
+HOLD_AT_MOST = 90.0           # the longest a suggestion waits for a quiet moment before showing anyway
 MAX_SUGGESTIONS = 12
 
 
@@ -46,6 +47,12 @@ class Autonomy:
         self.log: Callable[[str], None] = lambda did: None          # set by the server
         self.notify: Callable[[], Awaitable[None]] | None = None    # set by the server
         self._load()
+
+    hold = staticmethod(lambda: False)        # set by the server: True while you're in the middle of the action
+
+    def _held(self, suggestion: dict[str, Any]) -> bool:
+        made = suggestion["expires"] - SUGGESTION_SECONDS
+        return bool(self.hold()) and self.now() - made < HOLD_AT_MOST
 
     paused = staticmethod(lambda: False)      # set by the server: True while "pause everything" is on
 
@@ -197,9 +204,12 @@ class Autonomy:
         return {
             "levels": LEVEL_NAMES,
             "behaviours": rows,
+            # A suggestion made mid-fight waits for a quiet moment (you died, the game paused or ended),
+            # or a minute and a half at most, so it isn't one more thing to look at while you're playing.
             "suggestions": [
                 {"id": s["id"], "text": s["text"], "because": s["because"],
                  "behaviour": self.behaviours[s["behaviour"]]["name"]}
-                for s in self.suggestions.values()
+                for s in self.suggestions.values() if not self._held(s)
             ],
+            "held": sum(1 for s in self.suggestions.values() if self._held(s)),
         }

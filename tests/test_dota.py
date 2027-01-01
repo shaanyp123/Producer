@@ -314,3 +314,28 @@ def test_covers_follow_the_game_and_hide_what_they_should():
         view = core.store.overlay_view()["widgets"]
         assert all(set(w) >= {"box", "label"} for w in view if w["kind"] == "cover")
     go(run())
+
+
+def test_suggestions_wait_for_a_quiet_moment_in_the_match():
+    async def run():
+        dota, core, clock, events, autonomy = rig(level="suggest")
+        autonomy.hold = lambda: dota.in_the_action
+        alive = lambda yes, **more: dota.accept({**report(**more), "hero": {"name": "npc_dota_hero_lina", "alive": yes, "buyback_cost": 1, "buyback_cooldown": 0}})
+        alive(True)
+        assert dota.in_the_action
+        await autonomy.propose("dota.timers", "Put up a Roshan timer", "Roshan was killed", lambda: "done")
+        view = autonomy.view()
+        assert view["suggestions"] == [] and view["held"] == 1            # mid-fight: it waits
+        clock[0] += 5; alive(False)                                       # you died: a quiet moment
+        view = autonomy.view()
+        assert [s["text"] for s in view["suggestions"]] == ["Put up a Roshan timer"] and view["held"] == 0
+        alive(True)
+        await autonomy.propose("dota.timers", "Put up an Aegis timer", "the Aegis was picked up", lambda: "done")
+        assert autonomy.view()["held"] == 2                               # back in the action: both wait again
+        clock[0] += 91; alive(True)
+        assert autonomy.view()["held"] == 0 and len(autonomy.view()["suggestions"]) == 2     # never longer than a minute and a half
+        alive(True, paused=True)
+        assert not dota.in_the_action                                     # a paused game is a quiet moment too
+        clock[0] += 60                                                    # Dota closed: no data
+        assert not dota.in_the_action
+    go(run())

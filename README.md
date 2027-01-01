@@ -342,6 +342,8 @@ The record and the timers are things Producer can do by itself, so they follow t
 
 Game data is data, never a command: it can fill in these widgets and timers, and (because you asked for it) save a clip of a big moment. Nothing else.
 
+**Suggestions wait for a quiet moment.** While you are alive in a running match, anything Producer wants to suggest is held back and appears when you die, the game pauses or ends, or after a minute and a half at most. Warnings (a muted mic, a dropped stream) are never held.
+
 **Clips of big moments.** After a triple kill or better, or when the Aegis is stolen, Producer saves a clip by itself (it needs the replay buffer on, as for "clip that"). A triple kill that turns into a rampage is one clip, named for how it ended. It saves the file and nothing else, and says so in Activity. This is the one thing the game's data may do besides change what's displayed, because you asked for it; switch it off under **What Producer does by itself** ("Dota: clip big moments").
 
 ## Market ticker

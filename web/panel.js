@@ -1189,6 +1189,9 @@
         button("Keep asking", "", "Leave it at Suggest", () => post("/api/autonomy", { op: "offer", id: behaviour.id, accept: false })));
       nodes.push(row);
     }
+    if (autonomy.held) {
+      nodes.push(el("p", "hint", autonomy.held + (autonomy.held === 1 ? " suggestion is" : " suggestions are") + " waiting for a quiet moment in your match."));
+    }
     $("suggestions").replaceChildren(...nodes);
     $("suggest-section").hidden = nodes.length === 0;
   }
