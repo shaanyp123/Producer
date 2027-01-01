@@ -62,6 +62,14 @@ def report(view: dict[str, Any], log_lines: list[str], update: dict[str, Any] | 
             continue
         lines.append(f"{heading}:")
         lines += [f"  {name}: {value}" for name, value in values.items() if value not in (None, "", [], {})]
+    test = view.get("selftest") or {}
+    if test.get("rows"):
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(test["when"])) if test.get("when") else "running"
+        lines += ["", f"Self-test ({when}{', with Claude' if test.get('with_claude') else ', this PC only'}):"]
+        marks = {"yes": "OK  ", "no": "FAIL", "unknown": "??  "}
+        lines += [f"  {marks.get(r.get('state'), '??  ')} {r.get('what')}" + (f"  ({r['note']})" if r.get("note") else "") for r in test["rows"]]
+    else:
+        lines += ["", "Self-test: not run yet. Click Run the self-test, then copy this again."]
     lines += ["", "Last activity (newest first):"]
     for entry in (view.get("log") or [])[:30]:
         when = time.strftime("%H:%M:%S", time.localtime(entry.get("time", 0)))

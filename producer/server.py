@@ -37,6 +37,7 @@ from . import diagnostics, logs
 from .chat import Chat, read_twitch
 from .restream import Restream
 from .routines import Routines
+from .selftest import SelfTest
 from .twitch import Twitch
 from .dota import Dota
 from .events import Events
@@ -277,7 +278,12 @@ def create_app(
         await asyncio.sleep(20)
         await learner.reflect()
 
-    app_state = {"chat": chat, "restream": restream, "twitch": twitch, "brain": brain, "voice": voice, "discord": discord, "watcher": watcher, "helpers": helpers, "events": events, "dota": dota,
+    selftest = SelfTest(core, Path(__file__).resolve().parents[1], port,
+                        {"overlays": lambda: len(hub.overlays), "chat": chat, "dota": dota, "voice": voice, "brain": brain, "updater": updater},
+                        lambda practice: Brain(practice))
+    core.panel_extras["selftest"] = selftest.view
+
+    app_state = {"selftest": selftest, "chat": chat, "restream": restream, "twitch": twitch, "brain": brain, "voice": voice, "discord": discord, "watcher": watcher, "helpers": helpers, "events": events, "dota": dota,
                  "memory": memory, "autonomy": autonomy, "costs": costs, "learner": learner}
 
     @asynccontextmanager
@@ -692,6 +698,17 @@ def create_app(
                 return {"did": did}
             raise ActionError("That request was not understood.")
         except (ActionError, UpdateError) as err:
+            return refused(err)
+
+    @app.post("/api/selftest")
+    async def run_selftest(request: Request):
+        """Producer checks itself on this PC. The Claude part costs about two cents and only runs when asked."""
+        try:
+            did = await selftest.run(bool((await read_json(request)).get("claude")))
+            store.add_log(did, source="panel")
+            await hub.broadcast()
+            return {"did": did}
+        except ActionError as err:
             return refused(err)
 
     @app.post("/api/diagnostics")

@@ -15,6 +15,14 @@ Work down the list in order. Each part says what to do and what you should see. 
 - **Watching the stream now stops on any scene that shows a window or your whole screen** (your Display scene), so nothing private is sent to Claude. To allow a scene, choose **Fine to send** for it under **Seeing the stream**.
 - **Simple requests no longer go to Claude.** "Switch to gaming" and "add a death" happen instantly on your PC.
 
+## 0.5 Let Producer test itself first
+
+1. Open OBS as you normally would, with the overlay in your scene.
+2. In the control panel, find **Test everything**, tick **Also send practice requests to Claude** (about 2 cents), and click **Run the self-test**. It takes up to a minute.
+3. Click **Copy diagnostics** and paste it to me.
+
+That one paste covers a lot of this list: whether the new start-up files arrived, whether OBS, the replay buffer, the overlay, TradingView, Twitch chat, Dota and speech are working, and whether the real Claude handles the new kinds of request (several things at once, routines, knobs, themes, reminders, the ticker). Crosses come with what to do about them. The parts below are still worth doing by hand, because the self-test can't see your stream or hear your voice.
+
 ## 1. No setup needed
 
 | # | Do this | You should see |

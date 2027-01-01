@@ -733,6 +733,24 @@
     $("routine-text").hidden = !step.needs_text;
   }
 
+  function renderSelfTest(test) {
+    const marks = { yes: "✓", no: "✗", unknown: "?" };
+    $("selftest-run").disabled = test.running;
+    $("selftest-cases").textContent = String(test.cases);
+    const bad = test.rows.filter((r) => r.state === "no").length;
+    const unsure = test.rows.filter((r) => r.state === "unknown").length;
+    $("selftest-status").textContent = test.running
+      ? "Running…" + (test.rows.length ? " checking with Claude, this takes up to a minute." : "")
+      : test.rows.length
+        ? (test.rows.length - bad - unsure) + " fine, " + bad + " to fix, " + unsure + " couldn't tell."
+        : "";
+    $("selftest-rows").replaceChildren(...test.rows.map((item) => {
+      const line = el("div", "check-row " + item.state);
+      line.append(el("span", "mark", marks[item.state]), el("span", "what", item.what), el("span", "hint", item.note));
+      return line;
+    }));
+  }
+
   function renderRecap(recap) {
     $("recap-section").hidden = recap.lines.length === 0;
     $("recap-lines").replaceChildren(...recap.lines.map((line) => el("p", "", line)));
@@ -1221,6 +1239,7 @@
     if (state.dota) renderDota(state.dota);
     if (state.chat) renderChat(state.chat);
     if (state.recap) renderRecap(state.recap);
+    if (state.selftest) renderSelfTest(state.selftest);
     if (state.routines) renderRoutines(state.routines);
     if (state.helpers) renderHelpers(state.helpers);
     if (state.discord) renderDiscord(state.discord);
@@ -1316,6 +1335,7 @@
   });
   $("theme-preset").addEventListener("change", () => $("theme-preset").value && post("/api/action", { type: "theme.set", preset: $("theme-preset").value }));
   $("theme-accent").addEventListener("change", () => post("/api/action", { type: "theme.set", accent: $("theme-accent").value }));
+  $("selftest-run").addEventListener("click", () => post("/api/selftest", { claude: $("selftest-claude").checked }));
   $("recap-draft").addEventListener("click", () => post("/api/option", { name: "recap_draft" }));
   $("checklist-close").addEventListener("click", () => post("/api/option", { name: "checklist_clear" }));
   $("twitch-channel").addEventListener("change", () => post("/api/option", { name: "twitch_channel", value: $("twitch-channel").value }));

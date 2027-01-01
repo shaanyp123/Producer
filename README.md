@@ -427,6 +427,14 @@ When a stream ends, **Your last stream** appears in the control panel: how long 
 
 **Draft titles and a post** (or "write a title and a post for that stream") sends those facts, and only those, to Claude for three title ideas and a short post. That costs a fraction of a cent and only happens when you ask.
 
+## Test everything
+
+In the control panel, **Test everything → Run the self-test**. Producer checks itself on your PC in a few seconds: OBS, the replay buffer, whether it can see OBS's picture, the overlay, the ticker and whether TradingView answers, Twitch chat, Dota, speech-to-text, Node.js for the Discord helper, and the files the safer updater needs. Each line is a tick, a cross with what to do, or a question mark for "couldn't tell". Nothing on your stream changes.
+
+Tick **Also send practice requests to Claude** to try the real Claude as well (about 2 cents). Ten fixed requests, such as "make a kills counter, add two to it and move it to the top right" and "make the flame bigger", are sent exactly as if you had said them, but to a throwaway copy of Producer, so nothing in OBS, on stream or in your widgets is touched. Each answer is compared with what the request should do.
+
+The results are included in **Copy diagnostics**, so running this and pasting the diagnostics tells me most of what I need after an update.
+
 ## If something isn't working
 
 At the bottom of the control panel, click **Make a report**, then **Copy it**, and paste it to whoever is helping you. It lists versions, what is connected, problems Producer has noticed, the last lines of the Activity list and the last lines of its log.

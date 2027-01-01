@@ -361,6 +361,14 @@
   <p id="reminders" class="hint"></p>
 </section>
 
+<section id="selftest-section">
+  <h2>Test everything</h2>
+  <p class="hint">Producer checks itself on this PC: OBS, the replay buffer, the overlay, the ticker, chat, Dota, speech and the update files. Nothing on your stream changes. The results are included in Copy diagnostics.</p>
+  <label><input id="selftest-claude" type="checkbox"> Also send <span id="selftest-cases">ten</span> practice requests to Claude (about 2 cents). They go to a throwaway copy, so nothing real changes.</label>
+  <p><button id="selftest-run" class="btn primary" type="button">Run the self-test</button> <span id="selftest-status" class="hint" role="status"></span></p>
+  <div id="selftest-rows"></div>
+</section>
+
 <section id="help-section">
   <h2>If something isn't working</h2>
   <p class="hint">This makes a report of versions, what is connected, problems Producer has noticed and its recent activity.
