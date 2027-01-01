@@ -73,8 +73,11 @@ class Autonomy:
 
     # ---- behaviours ---------------------------------------------------------
 
-    def register(self, behaviour: str, name: str, about: str, cost: str = "Free") -> None:
+    def register(self, behaviour: str, name: str, about: str, cost: str = "Free", start_at: str = "suggest") -> None:
+        """`start_at` is the level a behaviour begins on, for one the streamer has already asked for outright."""
         self.behaviours[behaviour] = {"name": name, "about": about, "cost": cost}
+        if start_at in LEVELS and start_at != "silent" and behaviour not in self.saved:
+            self.saved[behaviour] = {"level": start_at, "streak": 0, "accepted": 0, "declined": 0}
 
     def _row(self, behaviour: str) -> dict[str, Any]:
         if behaviour not in self.behaviours:

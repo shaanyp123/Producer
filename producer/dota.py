@@ -43,6 +43,8 @@ LAUNCH_OPTION = "-gamestateintegration"
 STALE_SECONDS = 45              # no data for this long means Dota is closed or not set up
 ROSHAN_EARLIEST, ROSHAN_LATEST = 8 * 60, 11 * 60
 AEGIS_SECONDS = 5 * 60
+MULTI_KILL_WINDOW = 18.0     # seconds between kills for them to count as one multi-kill, as in Dota
+CLIP_AFTER = 6.0             # wait this long after the last kill, then save the clip
 TURBO_HINT = ("turbo",)
 REMEMBER_MATCHES = 30
 
@@ -146,8 +148,12 @@ class Dota:
         self._seen_events: set[tuple] = set()
         self._buyback = ""
         self._timers: dict[str, float] = {}             # widget id -> when to take it down
+        self._spree, self._last_kill, self._clip_timer = 0, 0.0, None
         if autonomy is not None:
             autonomy.register("dota.record", "Dota: keep my record", "Offer a win/loss record that fills itself in from Dota when a match starts.")
+            autonomy.register("dota.clips", "Dota: clip big moments", "Save a clip after a triple kill or better, or when the Aegis is stolen. "
+                              "It saves a file and nothing else. (The one thing game data may do besides change what's displayed; you asked for it.)",
+                              start_at="tell")
             autonomy.register("dota.timers", "Dota: Roshan and Aegis timers", "Put up a timer when Roshan dies or the Aegis is picked up, and take it down afterwards.")
 
     # ---- setting up ------------------------------------------------------------
@@ -272,6 +278,7 @@ class Dota:
             self.events.announce("dota.death", deaths=kda[1])
         if kda[0] > before[0]:
             self.events.announce("dota.kill", kills=kda[0], streak=player.get("kill_streak"))
+            self._multi_kill(kda[0] - before[0])
         return self.core.store.feed_numbers("dota.kda", list(kda))
 
     def _buyback_line(self, player: dict, hero: dict) -> bool:
@@ -320,8 +327,50 @@ class Dota:
                 changed |= self._timer("Roshan back", ROSHAN_EARLIEST - ago, ROSHAN_LATEST - ago, "Roshan was killed")
             elif kind == "aegis_picked_up":
                 self.events.announce("dota.aegis", snatched=bool(event.get("snatched")))
+                if event.get("snatched"):
+                    self._clip("Aegis stolen", "the Aegis was stolen")
                 changed |= self._timer("Aegis", AEGIS_SECONDS - ago, AEGIS_SECONDS - ago, "the Aegis was picked up")
         return changed
+
+    # ---- clips of big moments ------------------------------------------------------
+    #
+    # Kills that follow each other within Dota's own multi-kill window count together.
+    # The clip is saved a few seconds after the last one, so a triple kill that becomes
+    # a rampage is one clip, named for how it ended.
+
+    def _multi_kill(self, kills: int) -> None:
+        import asyncio
+
+        now = self.now()
+        self._spree = (self._spree if now - self._last_kill <= MULTI_KILL_WINDOW else 0) + kills
+        self._last_kill = now
+        if self._spree < 3:
+            return
+        if self._clip_timer:
+            self._clip_timer.cancel()
+        name = {3: "Triple kill", 4: "Ultra kill"}.get(self._spree, "Rampage")
+        try:
+            self._clip_timer = asyncio.get_running_loop().call_later(CLIP_AFTER, self._clip, name, f"you got a {name.lower()}")
+        except RuntimeError:
+            pass
+
+    def _clip(self, note: str, because: str) -> None:
+        import asyncio
+
+        self._clip_timer = None
+        if self.autonomy is None:
+            return
+
+        async def save() -> str:
+            try:
+                return await self.core.execute({"type": "obs.clip", "note": note}, automatic=True)
+            except ActionError as err:
+                return f"Couldn't clip the {note.lower()} ({str(err).rstrip('.')})"
+
+        try:
+            asyncio.get_running_loop().create_task(self.autonomy.propose("dota.clips", f"Save a clip of that ({note.lower()})", because, save))
+        except RuntimeError:
+            pass
 
     def _timer(self, title: str, seconds: float, keep_for: float, because: str) -> bool:
         if self.autonomy is None or seconds < 5:

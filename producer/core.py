@@ -86,6 +86,8 @@ class Core:
         kind = str(action.get("type", ""))
         if automatic and (kind in ("obs.stream", "undo", "twitch.title", "twitch.clip", "recap.draft", "widget.remove") or kind.startswith("routine.")):
             raise ActionError("Producer never does that by itself.")
+        if automatic and kind == "obs.clip":
+            action = {**action, "clip_only": True}      # by itself, a clip is a saved file and nothing more: no Twitch marker
         try:
             if kind == "undo":
                 did = await self._undo()
@@ -165,7 +167,7 @@ class Core:
             try:
                 if kind == "obs.clip":
                     did = await self.clips.clip(action.get("note") or "")
-                    if self.twitch is not None and self.twitch.signed_in() and obs.streaming and not did.startswith("Already"):
+                    if self.twitch is not None and self.twitch.signed_in() and obs.streaming and not did.startswith("Already") and not action.get("clip_only"):
                         try:
                             # The same moment, marked in your Twitch broadcast too, so it is easy to find afterwards.
                             await self.twitch.marker(action.get("note") or "Clip")

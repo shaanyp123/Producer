@@ -20,7 +20,7 @@ def rig(level="tell"):
     events = Events(now=lambda: clock[0])
     autonomy = Autonomy(now=lambda: clock[0])
     dota = Dota(core, Config(), events, autonomy, now=lambda: clock[0])
-    for behaviour in ("dota.record", "dota.timers"):
+    for behaviour in ("dota.record", "dota.timers", "dota.clips"):
         autonomy.set_level(behaviour, level)
     return dota, core, clock, events, autonomy
 
@@ -226,3 +226,55 @@ def test_the_words_map_to_fed_widgets():
     assert tool_to_action("dota_widget", {"kind": "kda", "title": "Me"}) == {
         "type": "widget.create", "kind": "counter", "title": "Me", "items": ["K", "D", "A"], "feed": "dota.kda", "slot": None}
     assert tool_to_action("dota_widget", {"kind": "buyback"})["kind"] == "note"
+
+
+def test_big_moments_are_clipped_once_and_named_for_how_they_ended(monkeypatch):
+    import producer.dota as dota_module
+    monkeypatch.setattr(dota_module, "CLIP_AFTER", 0.05)
+
+    async def run():
+        dota, core, clock, events, autonomy = rig()
+        fresh = Autonomy(); Dota(Core(Store(), ObsClient(port=1)), Config(), Events(), fresh)
+        assert fresh.level("dota.clips") == "tell"                    # you asked for this one outright, so it doesn't start by asking
+        clips = []
+
+        async def clip(note=""):
+            clips.append(note)
+            return f"Saved a clip ({note})"
+
+        core.obs.connected, core.obs.streaming = True, True
+        core.clips.clip = clip
+        autonomy.log = lambda did: core.store.add_log(did, source="auto")
+        marked = []
+        core.twitch = type("T", (), {"signed_in": lambda self: True, "marker": lambda self, note="": marked.append(note)})()
+        dota.accept(report())
+        for kills in (1, 2):                                          # a double kill: not a clip
+            clock[0] += 5; dota.accept(report(kda=(kills, 0, 0)))
+        await asyncio.sleep(0.15)
+        assert clips == []
+        clock[0] += 60
+        for kills in (3, 4, 5):                                       # a triple kill...
+            clock[0] += 6; dota.accept(report(kda=(kills, 0, 0)))
+        await asyncio.sleep(0.01)
+        clock[0] += 6; dota.accept(report(kda=(7, 0, 0)))             # ...that becomes a rampage (two at once)
+        await asyncio.sleep(0.15)
+        assert clips == ["Rampage"] and marked == []                  # one clip, and only a clip: no marker on your channel
+        assert "Saved a clip (Rampage) (by itself, because you got a rampage)" in [e["did"] for e in core.store.log]
+        clock[0] += 60; dota.accept(report(kda=(8, 0, 0)))            # a lone kill later starts from one again
+        await asyncio.sleep(0.15)
+        assert clips == ["Rampage"]
+        dota.accept(report(kda=(8, 0, 0), events=[{"event_type": "aegis_picked_up", "game_time": 598, "snatched": True}], game_time=600))
+        dota.accept(report(kda=(8, 0, 0), events=[{"event_type": "aegis_picked_up", "game_time": 1598, "snatched": False}], game_time=1600))
+        await asyncio.sleep(0.05)
+        assert clips == ["Rampage", "Aegis stolen"]
+        autonomy.set_level("dota.clips", "off")                       # and it can be switched off like any other
+        clock[0] += 60
+        for kills in (9, 10, 11):
+            clock[0] += 3; dota.accept(report(kda=(kills, 0, 0)))
+        await asyncio.sleep(0.15)
+        assert len(clips) == 2
+        core.obs.connected = False
+        autonomy.set_level("dota.clips", "tell")
+        dota._clip("Rampage", "x"); await asyncio.sleep(0.05)
+        assert "Couldn't clip the rampage (OBS is not connected)" in core.store.log[0]["did"]
+    go(run())
