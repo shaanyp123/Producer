@@ -21,6 +21,7 @@ const leakServer = http.createServer((q, r) => { hits.push(q.url.split("?")[0]);
     out.overlayConsoleErrors = errors;
     
     const panel = await b.newPage({ viewport: { width: 1400, height: 1000 } });
+    const panelErrors = []; panel.on("pageerror", (e) => panelErrors.push(e.message)); out.panelErrors = panelErrors;
     await panel.goto("http://127.0.0.1:4747/panel"); await panel.waitForTimeout(1500);
     // the panel's own request path: a real same-origin POST from the page
     out.panelPost = await panel.evaluate(async () => (await fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "widget.create", kind: "counter", title: "FromPanel" }) })).status);

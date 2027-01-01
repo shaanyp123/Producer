@@ -583,13 +583,6 @@
     $("discord-status").className = "status " + (discord.state === "joined" ? "on" : "off");
     $("discord-message").textContent = discord.message;
     $("discord-message").hidden = !discord.message;
-    // The call's health: how much sound arrived from Discord and how much of it could not be understood.
-    const health = discord.health || {};
-    const failedShare = callHealth.packets ? callHealth.failed / callHealth.packets : 0;
-    $("discord-health").hidden = !callHealth.packets;
-    $("discord-health").textContent = "Call sound: " + (callHealth.packets || 0) + " pieces received in the last few seconds, " + (callHealth.failed || 0) + " unreadable" +
-      (failedShare > 0.2 ? ". That is a lot: the talking lights and talk time will be unreliable. Send the diagnostics." : ".");
-    $("discord-health").style.color = failedShare > 0.2 ? "var(--red)" : "";
     $("discord-on").textContent = discord.on ? "Turn off (bot leaves the call)" : "Turn on (bot joins your call)";
     $("discord-on").onclick = () => post("/api/discord", { op: "on", on: !discord.on });
     if (document.activeElement !== $("discord-noise")) $("discord-noise").value = discord.noise;
@@ -631,7 +624,7 @@
     });
     if (document.activeElement !== $("discord-transcribe")) $("discord-transcribe").checked = Boolean(discord.transcribe);
     const text = discord.text || {};
-    const callHealth = discord.health || {};
+    const health = discord.health || {};
     const share = text.heard_seconds ? Math.round((100 * text.work_seconds) / text.heard_seconds) : 0;
     $("discord-text-note").textContent =
       (health.packets ? "Listening: " + health.failed + " of " + health.packets + " sound packets couldn't be decoded. " : "") +

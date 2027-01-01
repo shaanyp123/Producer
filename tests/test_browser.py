@@ -21,6 +21,7 @@ def test_widgets_show_a_hostile_one_reaches_nothing_and_other_websites_are_refus
     assert "error" not in out, out
     # Our own pages work as before.
     assert out["overlayFrames"] == 3 and out["honestText"] == "HONEST 7"
+    assert out["panelErrors"] == [], out["panelErrors"]            # the control panel's own script ran without a single error
     assert out["panelPost"] == 200 and out["panelHasState"] and out["overlayGotUpdate"]
     # Dragging a widget on the panel's map puts it there on the stream, to within a couple of pixels.
     assert all(abs(moved - expected) <= 3 for moved, expected in zip(out["dragMovedBy"], out["dragExpected"])), (out["dragMovedBy"], out["dragExpected"])
