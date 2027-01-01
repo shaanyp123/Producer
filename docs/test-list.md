@@ -108,13 +108,10 @@ You should see: **Your last stream** in the control panel, with length, scenes, 
 
 ## Not built yet, and why
 
-- **Private price alerts.** Needs one decision from you, below.
 - **Safer updates** (checking each download against a signed list, and one-click "go back"), and **pinning exact versions** of the pieces Producer installs. These change how installing and updating work, so I want your PC in the loop while I do them.
 - **Knobs and themes for designed widgets** (change a colour or size without a redesign). Left until the multi-step fix (1.4) is proven against the real Claude, since it builds on the same part.
 - **A saved set of your real requests to re-test against** after every change. It needs real requests from your sessions to be worth anything; I can start collecting once you've used this version.
 
-## Decisions that are yours
+## Decisions you've made
 
-1. **Private price alerts** (a heads-up in the control panel when a stock crosses a level you name). The free provider I'd use is Alpaca, with a data key only. But Alpaca is a brokerage, you would have to open an account with it, and your rule says Robinhood is the only brokerage connection allowed. So I have not built this. Say yes to an Alpaca data-only key and I will; or say no and the ticker plus your spoken trades is the whole of Markets.
-
-Already decided by you on 1 January 2027: the TradingView ticker, an MIT licence for the repository, and automatic clips on Dota moments.
+On 1 January 2027: the TradingView ticker, an MIT licence for the repository, automatic clips on Dota moments, and **no private price alerts** (they would have needed an Alpaca account, and Robinhood is the only brokerage connection you allow). The ticker plus your spoken trades is the whole of Markets.
